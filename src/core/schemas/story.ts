@@ -1,0 +1,48 @@
+import { z } from "zod";
+
+/** Scenario of one round. Prompt asks for 80–140 words; Zod allows ~2×. */
+export const scenarioSchema = z.object({
+  title: z.string().min(3).max(120),
+  setting: z.string().min(3).max(300),
+  narrative: z.string().min(100).max(2_000),
+  stakeholders: z.array(z.string().min(2).max(120)).min(1).max(5),
+  pressure: z.string().min(5).max(400),
+  suggestedOptions: z.array(z.string().min(3).max(200)).length(3),
+});
+
+export const metricsSchema = z.object({
+  reputation: z.number().int().min(-2).max(2),
+  cash: z.number().int().min(-2).max(2),
+  morale: z.number().int().min(-2).max(2),
+});
+
+const consequenceCore = {
+  decisionAccepted: z.boolean(),
+  nudge: z.string().max(400).nullable(),
+  outcome: z.string().max(2_000),
+  metrics: metricsSchema,
+};
+
+/** Rounds 1..N-1: consequence of the decision plus the next scenario (one call). */
+export const consequenceWithNextScenarioSchema = z.object({
+  ...consequenceCore,
+  nextScenario: scenarioSchema.nullable(),
+});
+
+/** Round N: the server, not the model, decides that the story ends here. */
+export const finalConsequenceSchema = z.object({
+  ...consequenceCore,
+  ending: z
+    .object({
+      epilogue: z.string().min(50).max(2_000),
+      verdict: z.string().min(10).max(600),
+      historyComparison: z.string().min(30).max(1_200),
+    })
+    .nullable(),
+});
+
+export type Scenario = z.infer<typeof scenarioSchema>;
+export type ConsequenceWithNextScenario = z.infer<
+  typeof consequenceWithNextScenarioSchema
+>;
+export type FinalConsequence = z.infer<typeof finalConsequenceSchema>;

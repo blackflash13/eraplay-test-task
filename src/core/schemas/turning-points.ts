@@ -1,0 +1,69 @@
+import { z } from "zod";
+
+/**
+ * LLM schemas: every field is required (nullable instead of optional) so the same
+ * JSON Schema works with Groq strict mode. Text limits are ~2× the prompt targets:
+ * Zod guards structure, not word counts (PLAN.md §14.6).
+ */
+export const turningPointSchema = z.object({
+  id: z.string().min(1).max(40),
+  year: z.number().int().min(1850).max(2100),
+  title: z.string().min(3).max(120),
+  context: z.string().min(10).max(700),
+  stakes: z.string().min(5).max(350),
+  whatActuallyHappened: z.string().min(10).max(700),
+  confidence: z.enum(["high", "medium", "low"]),
+});
+
+export const turningPointsResultSchema = z.object({
+  status: z.enum(["ok", "unknown", "not_business_leader", "ambiguous"]),
+  canonicalName: z.string().max(120).nullable(),
+  candidates: z.array(z.string().max(120)).max(5).nullable(),
+  points: z.array(turningPointSchema).max(4),
+});
+
+export type TurningPoint = z.infer<typeof turningPointSchema>;
+export type TurningPointsResult = z.infer<typeof turningPointsResultSchema>;
+
+export type TurningPointsSelection =
+  | { kind: "ok"; leaderName: string; points: TurningPoint[] }
+  | {
+      kind: "refused";
+      reason: "unknown" | "not_business_leader" | "ambiguous" | "insufficient";
+      candidates: string[];
+    };
+
+/**
+ * Prefer high-confidence moments; fall back to medium when fewer than 2 are high.
+ * Refuse only on a non-ok status, or when fewer than 2 usable moments remain.
+ */
+export function selectTurningPoints(
+  result: TurningPointsResult,
+): TurningPointsSelection {
+  const candidates = result.candidates ?? [];
+  if (result.status !== "ok") {
+    return { kind: "refused", reason: result.status, candidates };
+  }
+  const high = result.points.filter((p) => p.confidence === "high");
+  const usable =
+    high.length >= 2
+      ? high
+      : result.points.filter(
+          (p) => p.confidence === "high" || p.confidence === "medium",
+        );
+  if (usable.length < 2 || !result.canonicalName) {
+    return { kind: "refused", reason: "insufficient", candidates };
+  }
+  const points = [...usable].sort((a, b) => a.year - b.year).slice(0, 3);
+  return { kind: "ok", leaderName: result.canonicalName, points };
+}
+
+/** Public view: never leak the "what actually happened" spoiler before the ending. */
+export function toPublicTurningPoint(point: TurningPoint) {
+  const {
+    whatActuallyHappened: _spoiler,
+    confidence: _confidence,
+    ...rest
+  } = point;
+  return rest;
+}
