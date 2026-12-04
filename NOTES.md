@@ -52,3 +52,4 @@ Raw log for the README "How AI was used" section. Times are relative to the 4-ho
   - A deploy before the timer (the timer was already running);
   - Issuing the cookie via `proxy.ts` (the handler sets it; the disabled button prevents the race).
 - The plan doc was updated (PLAN.md §14).
+- CI caught what the local runs hid: `LayoutProps` is a global type that Next generates into `.next/types`. Locally it existed because of an earlier build, so `tsc` passed. Fix: `typecheck` = `next typegen && tsc --noEmit` (per the Next CLI docs). Verified on a clean checkout (`rm -rf .next`).
