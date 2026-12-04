@@ -21,9 +21,11 @@ const usage = {
   outputTokens: { total: 20, text: 20, reasoning: undefined },
 };
 
-const textResponse = (text: string) => ({
+type Finish = "stop" | "length" | "content-filter";
+
+const textResponse = (text: string, finish: Finish = "stop") => ({
   content: [{ type: "text" as const, text }],
-  finishReason: { unified: "stop" as const, raw: undefined },
+  finishReason: { unified: finish, raw: undefined },
   usage,
   warnings: [],
 });
@@ -39,10 +41,17 @@ type DoGenerate = ConstructorParameters<
 /** A link whose model returns the given responses in order (functions may throw). */
 function link(
   id: string,
-  ...steps: Array<string | (() => never) | "hang">
-): LlmLink & { calls: () => number } {
+  ...steps: Array<
+    string | (() => never) | "hang" | { text: string; finish: Finish }
+  >
+): LlmLink & { calls: () => number; prompts: string[] } {
   let call = 0;
-  const doGenerate = (async (options: { abortSignal?: AbortSignal }) => {
+  const prompts: string[] = [];
+  const doGenerate = (async (options: {
+    abortSignal?: AbortSignal;
+    prompt?: unknown;
+  }) => {
+    prompts.push(JSON.stringify(options.prompt));
     const step = steps[Math.min(call++, steps.length - 1)];
     if (step === "hang") {
       return new Promise((_, reject) => {
@@ -52,12 +61,14 @@ function link(
       });
     }
     if (typeof step === "function") step();
+    if (typeof step === "object") return textResponse(step.text, step.finish);
     return textResponse(step as string);
   }) as unknown as DoGenerate;
   return {
     id,
     model: new MockLanguageModelV4({ doGenerate }),
     calls: () => call,
+    prompts,
   };
 }
 
@@ -147,11 +158,70 @@ describe("generateStructured", () => {
   it("moves to the next link on timeout", async () => {
     const primary = link("a", "hang");
     const fallback = link("b", '{"title":"Apple","year":2011}');
+    const logs: AttemptLog[] = [];
     const result = await generateStructured([primary, fallback], req, {
-      log: silent,
+      log: (l) => logs.push(l),
       budget: { attemptTimeoutMs: 50, totalMs: 10_000 },
     });
     expect(result.link).toBe("b");
+    expect(logs[0]).toMatchObject({ link: "a", errorCode: "TIMEOUT" });
+  });
+
+  it("repairs at most once per call, and the repair prompt carries the Zod issues", async () => {
+    const primary = link("a", '{"title":"A","year":"x"}', "still bad");
+    const fallback = link("b", "also bad");
+    const error = await generateStructured([primary, fallback], req, {
+      log: silent,
+    }).catch((e: unknown) => e);
+    expect((error as LlmUnavailableError).code).toBe("INVALID_OUTPUT");
+    expect(primary.calls()).toBe(2); // primary + its single repair
+    expect(fallback.calls()).toBe(1); // no second repair on the next link
+    expect(primary.prompts[1]).toContain(
+      "did not match the required JSON schema",
+    );
+    expect(primary.prompts[1]).toContain("year");
+  });
+
+  it("skips the repair and falls back when it would not leave time for the next link", async () => {
+    const primary = link("a", "not json", '{"title":"Apple","year":2011}');
+    const fallback = link("b", '{"title":"Apple","year":2011}');
+    const result = await generateStructured([primary, fallback], req, {
+      log: silent,
+      budget: {
+        attemptTimeoutMs: 5_000,
+        totalMs: 10_000,
+        nextLinkReserveMs: 20_000,
+      },
+    });
+    expect(result.link).toBe("b");
+    expect(primary.calls()).toBe(1);
+  });
+
+  it("does not repair truncated output (finishReason length) and falls back", async () => {
+    const primary = link("a", { text: '{"title":"Ap', finish: "length" });
+    const fallback = link("b", '{"title":"Apple","year":2011}');
+    const logs: AttemptLog[] = [];
+    const result = await generateStructured([primary, fallback], req, {
+      log: (l) => logs.push(l),
+    });
+    expect(result.link).toBe("b");
+    expect(primary.calls()).toBe(1);
+    expect(logs[0]).toMatchObject({
+      errorCode: "INVALID_OUTPUT",
+      finishReason: "length",
+    });
+  });
+
+  it("stops on content filtering: no repair, no other provider, not retryable", async () => {
+    const primary = link("a", { text: '{"title":', finish: "content-filter" });
+    const fallback = link("b", '{"title":"Apple","year":2011}');
+    const error = await generateStructured([primary, fallback], req, {
+      log: silent,
+    }).catch((e: unknown) => e);
+    expect((error as LlmUnavailableError).code).toBe("CONTENT_FILTERED");
+    expect((error as LlmUnavailableError).retryable).toBe(false);
+    expect(primary.calls()).toBe(1);
+    expect(fallback.calls()).toBe(0);
   });
 
   it("throws a retryable LlmUnavailableError when every link fails", async () => {
@@ -168,14 +238,16 @@ describe("generateStructured", () => {
     expect((error as LlmUnavailableError).attempts).toHaveLength(2);
   });
 
-  it("does not start a new attempt when the total budget is exhausted", async () => {
+  it("does not start a new attempt when a slow link used up the total budget", async () => {
+    // The primary hangs until its 3.2 s timeout; 0.8 s remain < 3 s minimum per attempt.
     const primary = link("a", "hang");
     const fallback = link("b", '{"title":"Apple","year":2011}');
     const error = await generateStructured([primary, fallback], req, {
       log: silent,
-      budget: { attemptTimeoutMs: 100, totalMs: 100 },
+      budget: { attemptTimeoutMs: 3_200, totalMs: 4_000 },
     }).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(LlmUnavailableError);
+    expect((error as LlmUnavailableError).code).toBe("BUDGET_EXHAUSTED");
+    expect(primary.calls()).toBe(1);
     expect(fallback.calls()).toBe(0);
   });
 
@@ -184,5 +256,6 @@ describe("generateStructured", () => {
       (e: unknown) => e,
     );
     expect((error as LlmUnavailableError).code).toBe("NO_PROVIDER");
+    expect((error as LlmUnavailableError).retryable).toBe(false);
   });
 });

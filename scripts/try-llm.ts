@@ -2,7 +2,7 @@
  * Manual check against real providers (uses quota: 2 calls by default).
  *   pnpm try:llm "Tim Cook"            turning points + one heavy consequence call (latency)
  *   pnpm try:llm "Tim Cook" --no-heavy turning points only
- *   LLM_CHAIN=groq:openai/gpt-oss-20b pnpm try:llm "Tim Cook"   force a single link
+ *   LLM_CHAIN_FACTS=groq:openai/gpt-oss-120b pnpm try:llm "Tim Cook"   force a chain
  */
 import { generateStructured } from "@/core/llm/generate-structured";
 import {
@@ -29,22 +29,24 @@ const name = args.find((a) => !a.startsWith("--")) ?? "Tim Cook";
 const heavy = !args.includes("--no-heavy");
 
 const env = getEnv();
-const chain = buildLlmChain(env);
-if (chain.length === 0) {
+const factsChain = buildLlmChain(env, "facts");
+const storyChain = buildLlmChain(env, "story");
+if (factsChain.length === 0 || storyChain.length === 0) {
   console.error(
     "No LLM provider configured: set GOOGLE_GENERATIVE_AI_API_KEY and/or GROQ_API_KEY in .env.local",
   );
   process.exit(1);
 }
-console.log(`Chain: ${chain.map((l) => l.id).join(" → ")}\n`);
+console.log(`Facts chain: ${factsChain.map((l) => l.id).join(" → ")}`);
+console.log(`Story chain: ${storyChain.map((l) => l.id).join(" → ")}\n`);
 
-const tp = await generateStructured(chain, {
+const tp = await generateStructured(factsChain, {
   step: "turning_points",
   schema: turningPointsResultSchema,
   system: TURNING_POINTS_SYSTEM,
   prompt: turningPointsPrompt(name),
   temperature: 0.2,
-  maxOutputTokens: 1_500,
+  maxOutputTokens: 2_500,
 });
 console.log(`Turning points via ${tp.link} in ${tp.latencyMs} ms`);
 console.log(JSON.stringify(tp.data, null, 2));
@@ -69,7 +71,7 @@ const scenario: Scenario = {
 const decision =
   "I double down on the core product, cut two side projects and announce it publicly within a week.";
 
-const story = await generateStructured(chain, {
+const story = await generateStructured(storyChain, {
   step: "consequence_next",
   schema: consequenceWithNextScenarioSchema,
   system: STORY_SYSTEM,
@@ -85,7 +87,7 @@ const story = await generateStructured(chain, {
     decision,
   ),
   temperature: 0.8,
-  maxOutputTokens: 2_000,
+  maxOutputTokens: 2_500,
 });
 console.log(
   `\nHeavy call (consequence + next scenario) via ${story.link} in ${story.latencyMs} ms`,

@@ -19,7 +19,7 @@ export const turningPointsResultSchema = z.object({
   status: z.enum(["ok", "unknown", "not_business_leader", "ambiguous"]),
   canonicalName: z.string().max(120).nullable(),
   candidates: z.array(z.string().max(120)).max(5).nullable(),
-  points: z.array(turningPointSchema).max(4),
+  points: z.array(turningPointSchema).max(3),
 });
 
 export type TurningPoint = z.infer<typeof turningPointSchema>;
@@ -54,7 +54,11 @@ export function selectTurningPoints(
   if (usable.length < 2 || !result.canonicalName) {
     return { kind: "refused", reason: "insufficient", candidates };
   }
-  const points = [...usable].sort((a, b) => a.year - b.year).slice(0, 3);
+  // Server-assigned ids: the model's ids may repeat, and `choose` looks points up by id.
+  const points = [...usable]
+    .sort((a, b) => a.year - b.year)
+    .slice(0, 3)
+    .map((p, i) => ({ ...p, id: `tp${i + 1}` }));
   return { kind: "ok", leaderName: result.canonicalName, points };
 }
 

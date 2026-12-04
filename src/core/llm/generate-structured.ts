@@ -3,6 +3,7 @@ import {
   generateText,
   type LanguageModel,
   NoObjectGeneratedError,
+  NoOutputGeneratedError,
   Output,
 } from "ai";
 import type { z } from "zod";
@@ -28,19 +29,29 @@ export type StructuredRequest<T> = {
   prompt: string;
   temperature: number;
   maxOutputTokens: number;
+  /** Aborts all attempts, e.g. the incoming request's signal when the client disconnects. */
+  abortSignal?: AbortSignal;
 };
 
 export type Budget = {
   /** Per-attempt timeout. */
   attemptTimeoutMs: number;
-  /** Total wall-clock budget across all links and the repair call. */
+  /**
+   * Total wall-clock budget across all links and the repair call. Route handlers derive it
+   * from the function deadline (see server/llm-providers/budget.ts), not a fixed number.
+   */
   totalMs: number;
+  /** Time kept for the next link before a repair is attempted on the current one. */
+  nextLinkReserveMs?: number;
 };
 
+/** Standalone default (scripts); maxDuration 60 s minus DB claim/write and cold-start slack. */
 export const DEFAULT_BUDGET: Budget = {
   attemptTimeoutMs: 40_000,
-  totalMs: 55_000,
+  totalMs: 45_000,
 };
+
+const DEFAULT_NEXT_LINK_RESERVE_MS = 8_000;
 
 /** Below this remaining budget a new attempt is not worth starting. */
 const MIN_ATTEMPT_MS = 3_000;
@@ -55,13 +66,15 @@ export type LlmErrorCode =
   | "BUDGET_EXHAUSTED";
 
 export class LlmUnavailableError extends Error {
-  readonly retryable = true;
+  /** Misconfiguration and filtered content do not get better on retry. */
+  readonly retryable: boolean;
   constructor(
     readonly code: LlmErrorCode,
     readonly attempts: AttemptLog[],
   ) {
     super(`All LLM providers failed (last: ${code})`);
     this.name = "LlmUnavailableError";
+    this.retryable = code !== "NO_PROVIDER" && code !== "CONTENT_FILTERED";
   }
 }
 
@@ -77,6 +90,7 @@ export type AttemptLog = {
   finishReason?: string;
   inTokens?: number;
   outTokens?: number;
+  reasoningTokens?: number;
 };
 
 export type StructuredResult<T> = {
@@ -97,20 +111,27 @@ type AttemptOutcome<T> =
       code: LlmErrorCode;
       rawText?: string;
       validationError?: string;
+      /** Truncated output: a repair with the same token cap would truncate again. */
+      noRepair?: boolean;
+      ms?: number;
     };
 
+function isAbortLike(error: unknown): boolean {
+  // Providers may wrap the abort/timeout as the `cause` of an APICallError.
+  for (let e = error, depth = 0; e && depth < 5; depth++) {
+    if (e instanceof Error && /abort|timeout/i.test(`${e.name} ${e.message}`)) {
+      return true;
+    }
+    e = (e as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
 function classify(error: unknown): { code: LlmErrorCode; status?: number } {
-  if (APICallError.isInstance(error)) {
-    if (error.statusCode === 429) return { code: "RATE_LIMITED", status: 429 };
-    return { code: "PROVIDER_ERROR", status: error.statusCode };
-  }
-  if (
-    error instanceof Error &&
-    /abort|timeout/i.test(`${error.name} ${error.message}`)
-  ) {
-    return { code: "TIMEOUT" };
-  }
-  return { code: "PROVIDER_ERROR" };
+  const status = APICallError.isInstance(error) ? error.statusCode : undefined;
+  if (status === 429) return { code: "RATE_LIMITED", status };
+  if (isAbortLike(error)) return { code: "TIMEOUT", status };
+  return { code: "PROVIDER_ERROR", status };
 }
 
 /**
@@ -124,6 +145,8 @@ export async function generateStructured<T>(
   options: { budget?: Budget; log?: Logger } = {},
 ): Promise<StructuredResult<T>> {
   const budget = options.budget ?? DEFAULT_BUDGET;
+  const nextLinkReserveMs =
+    budget.nextLinkReserveMs ?? DEFAULT_NEXT_LINK_RESERVE_MS;
   const log = options.log ?? defaultLogger;
   const started = performance.now();
   const deadline = started + budget.totalMs;
@@ -159,10 +182,12 @@ export async function generateStructured<T>(
         providerOptions: link.providerOptions,
         maxRetries: 0, // retry budget is ours, not the SDK's
         timeout,
+        abortSignal: req.abortSignal,
       });
       entry.finishReason = result.finishReason;
       entry.inTokens = result.usage.inputTokens;
       entry.outTokens = result.usage.outputTokens;
+      entry.reasoningTokens = result.usage.outputTokenDetails?.reasoningTokens;
       if (result.finishReason === "content-filter") {
         entry.errorCode = "CONTENT_FILTERED";
         return { ok: false, code: "CONTENT_FILTERED" };
@@ -174,6 +199,12 @@ export async function generateStructured<T>(
       if (NoObjectGeneratedError.isInstance(error)) {
         entry.inTokens = error.usage?.inputTokens;
         entry.outTokens = error.usage?.outputTokens;
+        entry.finishReason = error.finishReason;
+        // The SDK parses even filtered/truncated text and throws here (AI SDK 7.1).
+        if (error.finishReason === "content-filter") {
+          entry.errorCode = "CONTENT_FILTERED";
+          return { ok: false, code: "CONTENT_FILTERED" };
+        }
         // The SDK could not parse/validate – try our lenient parser before repairing.
         const parsed = parseStructured(error.text ?? "", req.schema);
         if (parsed.ok) {
@@ -186,7 +217,14 @@ export async function generateStructured<T>(
           code: "INVALID_OUTPUT",
           rawText: error.text,
           validationError: parsed.error,
+          noRepair: error.finishReason === "length",
+          ms: performance.now() - t0,
         };
+      }
+      if (NoOutputGeneratedError.isInstance(error)) {
+        // E.g. the token cap was spent on reasoning before any text was produced.
+        entry.errorCode = "INVALID_OUTPUT";
+        return { ok: false, code: "INVALID_OUTPUT", noRepair: true };
       }
       const { code, status } = classify(error);
       entry.errorCode = code;
@@ -199,7 +237,8 @@ export async function generateStructured<T>(
     }
   };
 
-  for (const link of chain) {
+  for (const [index, link] of chain.entries()) {
+    if (req.abortSignal?.aborted) break;
     if (deadline - performance.now() < MIN_ATTEMPT_MS) {
       lastCode = "BUDGET_EXHAUSTED";
       break;
@@ -207,11 +246,22 @@ export async function generateStructured<T>(
     const first = await attempt(link, "primary", req.prompt);
     if (first.ok) return done(first.data, link);
     lastCode = first.code;
+    // Another provider would most likely filter the same content: stop here.
+    if (first.code === "CONTENT_FILTERED") break;
 
+    // A repair costs about as much as the first attempt. Only spend it if it can finish
+    // and still leave room for the next link; otherwise the fallback is the better bet.
+    const remaining = deadline - performance.now();
+    const hasNextLink = index < chain.length - 1;
+    const repairAffordable =
+      remaining >=
+      Math.max(MIN_ATTEMPT_MS, (first.ms ?? 0) * 1.2) +
+        (hasNextLink ? nextLinkReserveMs : 0);
     if (
       first.code === "INVALID_OUTPUT" &&
+      !first.noRepair &&
       !repairUsed &&
-      deadline - performance.now() >= MIN_ATTEMPT_MS
+      repairAffordable
     ) {
       repairUsed = true;
       const repaired = await attempt(
@@ -221,6 +271,7 @@ export async function generateStructured<T>(
       );
       if (repaired.ok) return done(repaired.data, link);
       lastCode = repaired.code;
+      if (repaired.code === "CONTENT_FILTERED") break;
     }
   }
   throw new LlmUnavailableError(lastCode, attempts);

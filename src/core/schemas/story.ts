@@ -23,23 +23,70 @@ const consequenceCore = {
   metrics: metricsSchema,
 };
 
+type Consequence = {
+  decisionAccepted: boolean;
+  nudge: string | null;
+  outcome: string;
+};
+
+/**
+ * Cross-field rules JSON Schema cannot express: an accepted decision must carry a real
+ * outcome and the continuation; a rejected one must carry a nudge. A failed refinement
+ * makes the SDK throw NoObjectGeneratedError, which triggers the repair/fallback path.
+ */
+function requireContinuation(
+  value: Consequence,
+  continuation: unknown,
+  field: string,
+  ctx: z.RefinementCtx,
+) {
+  if (value.decisionAccepted) {
+    if (!continuation) {
+      ctx.addIssue({
+        code: "custom",
+        path: [field],
+        message: "required when decisionAccepted is true",
+      });
+    }
+    if (value.outcome.trim().length < 50) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["outcome"],
+        message: "at least 50 characters when decisionAccepted is true",
+      });
+    }
+  } else if (!value.nudge?.trim()) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["nudge"],
+      message: "required when decisionAccepted is false",
+    });
+  }
+}
+
 /** Rounds 1..N-1: consequence of the decision plus the next scenario (one call). */
-export const consequenceWithNextScenarioSchema = z.object({
-  ...consequenceCore,
-  nextScenario: scenarioSchema.nullable(),
-});
+export const consequenceWithNextScenarioSchema = z
+  .object({
+    ...consequenceCore,
+    nextScenario: scenarioSchema.nullable(),
+  })
+  .superRefine((v, ctx) =>
+    requireContinuation(v, v.nextScenario, "nextScenario", ctx),
+  );
 
 /** Round N: the server, not the model, decides that the story ends here. */
-export const finalConsequenceSchema = z.object({
-  ...consequenceCore,
-  ending: z
-    .object({
-      epilogue: z.string().min(50).max(2_000),
-      verdict: z.string().min(10).max(600),
-      historyComparison: z.string().min(30).max(1_200),
-    })
-    .nullable(),
-});
+export const finalConsequenceSchema = z
+  .object({
+    ...consequenceCore,
+    ending: z
+      .object({
+        epilogue: z.string().min(50).max(2_000),
+        verdict: z.string().min(10).max(600),
+        historyComparison: z.string().min(30).max(1_200),
+      })
+      .nullable(),
+  })
+  .superRefine((v, ctx) => requireContinuation(v, v.ending, "ending", ctx));
 
 export type Scenario = z.infer<typeof scenarioSchema>;
 export type ConsequenceWithNextScenario = z.infer<
