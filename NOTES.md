@@ -53,3 +53,43 @@ Raw log for the README "How AI was used" section. Times are relative to the 4-ho
   - Issuing the cookie via `proxy.ts` (the handler sets it; the disabled button prevents the race).
 - The plan doc was updated (PLAN.md §14).
 - CI caught what the local runs hid: `LayoutProps` is a global type that Next generates into `.next/types`. Locally it existed because of an earlier build, so `tsc` passed. Fix: `typecheck` = `next typegen && tsc --noEmit` (per the Next CLI docs). Verified on a clean checkout (`rm -rf .next`).
+- Prod deploy via Vercel Git integration (pnpm 12 through Corepack): https://eraplay-test-task.vercel.app. `/api/health` returns 200 with `no-store` and `x-vercel-cache: MISS`, a fresh timestamp on every call. Checkpoint 0:20 met at ~0:19.
+
+## Iteration 2 – DB, LLM core, services (start ~0:22)
+
+- Read the docs bundled in `node_modules` before coding:
+  - AI SDK 7: `ai/docs` (`Output.object`, `NoObjectGeneratedError`, `timeout`, `MockLanguageModelV4` from `ai/test`);
+  - provider docs: Google `thinkingConfig.thinkingLevel`; Groq `strictJsonSchema` and `reasoningEffort`, type `GroqLanguageModelChatOptions`;
+  - Drizzle v1 typings: `drizzle({ client })`; migrations live in one folder per migration.
+- DB layer:
+  - `pg` Pool (`max: 1`, `idleTimeoutMillis: 5000`) plus `attachDatabasePool` behind a lazy singleton;
+  - Drizzle v1 schema following PLAN §14: no `version`, no `failed`, `pending_request_id` and `locked_until`, a partial unique index on `decision_request_id`, a leader cache keyed by `prompt_version`;
+  - first migration generated and applied locally.
+- `generateStructured` over AI SDK `LanguageModel` links:
+  - SDK retries off (`maxRetries: 0`), ~18 s per attempt, 40 s total;
+  - `NoObjectGeneratedError` → our lenient parser → one repair on the same link → next link;
+  - 429, timeout or 5xx → next link right away;
+  - one JSON log line per attempt;
+  - no own provider port (PLAN §14.8).
+- Schemas: turning points, plus two story schemas (consequence + next scenario, and final) that the server picks by round. Zod limits ~2× the prompt targets; nullable instead of optional because of Groq strict mode. `selectTurningPoints` falls back to medium confidence when fewer than two points are high.
+- Env is now parsed lazily (`getEnv()`), so `next build` doesn't need runtime secrets. Empty values (`KEY=`) count as unset.
+- Project switched to ESM (`"type": "module"`): the scripts use top-level await, and tsx was compiling them to CJS.
+- pnpm 12 blocked the `esbuild` build script (a drizzle-kit/tsx dependency). Added `esbuild: false` to `allowBuilds` (denied, not approved); it works through its platform binary.
+- pnpm 12 also added `minimumReleaseAgeExclude` entries on its own for very fresh `ai@7.1.0` packages. Flagged to the human.
+- Tests: 29 offline tests, all passing on the first run:
+  - lenient parser (fences, prose, braces inside strings, truncated JSON);
+  - provider chain with `MockLanguageModelV4` (repair, fallback on schema failure, 429, timeout, all-fail, budget exhausted, empty chain);
+  - turning-point selection;
+  - health with mocked DB and env.
+- `scripts/db-smoke.ts` (`pnpm db:smoke`) passes on local Postgres 19: create, single-query `getWithRounds` ordered by idx, another owner gets null, list newest-first, unique round index rejects a duplicate.
+- First real LLM run (evening 04.12, free tier). Diagnostics:
+  - `gemini-3.8-flash` hung for >60 s and returned 503 "high demand";
+  - `gemini-3.5-flash-lite` answered once in 3 s, then returned 503;
+  - `gemini-3.6-flash` (`thinkingLevel: minimal`) worked but slowly: ~27 s per turning-points call (~600 output tokens), 29.9 s for the heavy consequence + next-scenario call.
+- Evidence-based changes:
+  - chain → `gemini-3.5-flash-lite` → `gemini-3.6-flash` → Groq; a 503 is skipped in ~1 s;
+  - attempt timeout 18 → 40 s, total budget 40 → 55 s (still < `maxDuration` 60 s < lock 90 s);
+  - `GEMINI_THINKING_LEVEL` default `minimal`.
+  - This overrides PLAN §14.2 (two links, ~40 s): the measurements came first.
+- Quality check (Tim Cook): 1998 joining Apple, 2011 CEO, 2016 FBI encryption fight. All real, years correct, all `high` confidence. The consequence reacts to the concrete decision; the next scenario follows from it.
+- Risk: Google is the only working vendor right now (the human could not log into the Groq console). A non-Google fallback is needed for the demo; in the UI, waiting states must cover ~30 s.
