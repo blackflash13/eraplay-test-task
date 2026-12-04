@@ -1,5 +1,7 @@
 # NOTES – AI process log
 
+Evidence of checks and fixes is collected in [VERIFICATION.md](VERIFICATION.md).
+
 Raw log for the README "How AI was used" section. Times are relative to the 4-hour timer.
 
 ## Before the timer (not counted)
@@ -93,3 +95,17 @@ Raw log for the README "How AI was used" section. Times are relative to the 4-ho
   - This overrides PLAN §14.2 (two links, ~40 s): the measurements came first.
 - Quality check (Tim Cook): 1998 joining Apple, 2011 CEO, 2016 FBI encryption fight. All real, years correct, all `high` confidence. The consequence reacts to the concrete decision; the next scenario follows from it.
 - Risk: Google is the only working vendor right now (the human could not log into the Groq console). A non-Google fallback is needed for the demo; in the UI, waiting states must cover ~30 s.
+- Groq became available (the human got console access). Measured, Tim Cook turning points:
+  - `gpt-oss-20b`: 0.6 s, but "joined Apple in 2005" (really 1998) with `confidence: high`;
+  - `gpt-oss-120b`: 1.3–1.7 s, but Nadella's LinkedIn deal dated 2015 (really 2016) and two vague items;
+  - Gemini `3.6-flash`: correct years (1998, 2011, 2016), 4–28 s depending on Google load.
+  - Mistral and Cerebras were checked as alternatives and rejected: Mistral's free plan has no API access (402); Cerebras gives only a 30-day $5 trial that needs a card.
+- Decision: **separate provider chains by purpose.**
+  - `LLM_CHAIN_FACTS` (turning points): Gemini 3.6 Flash → 3.5 Flash-Lite → Groq 120b, accuracy first. Cached per leader, so the latency is paid once per name.
+  - `LLM_CHAIN_STORY` (scenario/consequence): Groq 120b → Gemini, latency first. The ending's "what really happened" comes from the stored Gemini facts, not from the story model.
+  - Verified end to end: facts 3.8 s (Gemini, correct), heavy story call 1.6 s (Groq).
+
+- **Pause at 20:19** (human stepped away). All three reviews are finished; no fixes applied yet. Timer paused.
+- **Resumed at 20:32.**
+- Reviews of iterations 1–2 (code, performance, security, run in parallel). All high and medium findings in existing code were fixed; route-level items moved to iteration 3. Details in VERIFICATION.md §5. Rejected: pinning CI actions to SHAs (no secrets, read-only token).
+- Tests 29 → 43. Real LLM run re-verified after the fixes.

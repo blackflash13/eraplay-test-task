@@ -1,0 +1,143 @@
+# Verification log
+
+Evidence of how this project was checked. Each entry says **what we checked → what we found → what we decided or fixed**. It is meant to be shown to reviewers: AI output was not trusted blindly, it was measured, split by purpose and corrected.
+
+Legend: ✅ fixed · 🔀 changed design · 📌 deferred to a named iteration · ❌ rejected (with reason)
+
+---
+
+## 1. LLM factual accuracy: turning points (dates and facts)
+
+Method: the same prompt (`tp-v1`) and the same leaders, run on each model. Each answer was checked by hand against public facts.
+
+| Model                      | Leader        | Model output                                            | Reality                                               | Confidence the model gave  |
+| -------------------------- | ------------- | ------------------------------------------------------- | ----------------------------------------------------- | -------------------------- |
+| Groq `openai/gpt-oss-20b`  | Tim Cook      | Joined Apple in **2005**                                | **1998**                                              | `high` ❗                  |
+| Groq `openai/gpt-oss-120b` | Tim Cook      | "Launch of Apple Watch" **2014**                        | Announced Sep 2014, shipped Apr **2015**              | `high` (ambiguous)         |
+| Groq `openai/gpt-oss-120b` | Tim Cook      | "Strategic shift toward Services" 2015                  | Gradual, no single decision point                     | `high` (vague)             |
+| Groq `openai/gpt-oss-120b` | Satya Nadella | Decision to acquire LinkedIn **2015**                   | Announced Jun **2016**                                | `high` ❗                  |
+| Groq `openai/gpt-oss-120b` | Satya Nadella | "Cloud-first, AI-driven strategy" **2020**              | "Mobile-first, cloud-first" was announced in **2014** | `high` (vague, wrong year) |
+| Gemini `gemini-3.6-flash`  | Tim Cook      | 1998 joins Apple · 2011 CEO · 2016 FBI encryption fight | All correct                                           | `high` ✅                  |
+
+**Findings**
+
+- A fast model gives wrong years **with `high` confidence**, so its self-reported confidence cannot be trusted as a filter on its own.
+- Gemini 3.6 Flash was the only model that got every year right.
+
+**Decisions**
+
+- 🔀 Separate chains by purpose:
+  - `LLM_CHAIN_FACTS` (turning points): Gemini first, accuracy first;
+  - `LLM_CHAIN_STORY` (scenario/consequence): Groq first, latency first.
+- 🔀 The ending's "what really happened" comes from the **stored facts** (Gemini), never from the story model.
+- 🔀 Facts are cached per leader and prompt version. The 4 demo chips are pre-warmed, so their facts are generated and checked once, not on every play.
+- ✅ Already in place: `selectTurningPoints` keeps `high`, falls back to `medium`, refuses with fewer than 2 points, and sorts by year.
+- 📌 Still a known limitation, to be stated in the README: facts for less-famous leaders are not independently verified.
+
+**Run-to-run variance, Gemini 3.6 Flash, same prompt (`tp-v2`, T 0.2), Tim Cook:**
+
+- run A: 1998 joins Apple · 2011 CEO · 2016 FBI encryption;
+- run B: years 2012 · 2016 · 2020;
+- run C: 1998 · 2011 · 2015 "Pivoting toward a services-led model", which is vague and not a single decision.
+
+**Finding:** even the accurate model picks different events between runs, and some of them are vague.
+
+**Decisions**
+
+- 🔀 The first validated answer per leader is frozen in `leader_cache`, so every player sees the same facts.
+- 📌 Iteration 3: facts at temperature 0.
+- 📌 Iteration 5: the 4 demo chips are pre-warmed and **reviewed by a human** before the demo.
+
+## 2. LLM availability and latency (free tier, 04.12.2026 evening)
+
+| Model                   | Result                                             |
+| ----------------------- | -------------------------------------------------- |
+| `gemini-3.8-flash`      | Hung > 60 s, then `503 high demand`                |
+| `gemini-3.5-flash-lite` | 3 s once, then mostly `503` (fails in ~1 s)        |
+| `gemini-3.6-flash`      | Works: 3.8–28 s per call, depending on Google load |
+| Groq `gpt-oss-120b`     | 1.3–1.7 s, stable                                  |
+| Groq `gpt-oss-20b`      | 0.6 s, but wrong facts (see §1)                    |
+
+**Decisions**
+
+- ✅ Per-attempt timeout raised from 18 to 40 s, total budget 55 s, so it stays under `maxDuration` 60 s and the 90 s session lock.
+- ✅ A `503` moves to the next link in about 1 s.
+- 🔀 A second vendor (Groq) is now in both chains, because Google alone was a single point of failure for the demo.
+- ❌ Mistral was rejected: its free plan has no API access (HTTP 402).
+- ❌ Cerebras was rejected: only a 30-day $5 trial, and it needs a card.
+
+## 3. Validation of LLM output
+
+- Every LLM response is validated with Zod (`src/core/schemas/*`). Nothing is stored unless it passed validation.
+- Failure path: SDK parse → lenient parser (strips the fence, takes the balanced JSON block) → **one** repair call with the Zod errors → next provider → `503 retryable`.
+- Optional fields are expressed as `nullable` instead of `optional`, because Groq strict JSON Schema requires every key.
+- Zod length limits are about twice the prompt's length targets. A slightly long answer still passes, and a runaway one does not.
+- Years are integers within 1850–2100, so an impossible date is rejected.
+- Tests: 29 offline tests with a mock model cover success, fenced JSON, repair, fallback after a failed repair, 429, timeout, all providers failing, budget exhausted, and an empty chain.
+
+## 4. Build and CI
+
+| Check          | Finding                                                                                                                 | Fix                                                                            |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| CI typecheck   | `TS2304 Cannot find name 'LayoutProps'`. It passed locally only because `.next/types` was left over from a local build. | ✅ `typecheck` = `next typegen && tsc --noEmit`, verified after `rm -rf .next` |
+| pnpm 12        | esbuild build script blocked                                                                                            | ✅ explicitly denied (`allowBuilds: esbuild: false`); not needed               |
+| drizzle-kit v1 | `strict` is not a valid config key                                                                                      | ✅ removed                                                                     |
+
+## 5. Independent reviews of iterations 1–2 (agents, read-only, run in parallel)
+
+### Security (done)
+
+- Clean:
+  - no secrets in tracked files or git history;
+  - `pnpm audit` reports 0 vulnerabilities;
+  - logs contain no keys or prompts;
+  - no HTML sinks.
+- ✅ **Prompt-tag sanitizer bypass, confirmed.** The input `</player_</player_decision>decision>` rebuilt the closing tag after one-pass removal. Fix: neutralize `<` and `>` in all user-derived text, including the leader name.
+- ✅ Minimal security headers; `.gitignore` covers `.claude/` local files; `/api/health` result memoized for about 15 s.
+- 📌 Iteration 3:
+  - quota abuse: per-IP daily cap, count LLM attempts, cache hits are free, cap rejected decisions;
+  - CSRF: 415 for non-JSON, Origin check;
+  - HMAC-hashed IP;
+  - fixed error messages;
+  - no spoiler in GET before the end;
+  - cache keyed only by user input.
+- ❌ Pinning GitHub Actions to SHAs: CI has `contents: read`, no secrets and a frozen lockfile.
+
+### Code review (done; findings verified by offline probes with a mock model)
+
+| #   | Finding                                                                                                                                   | Evidence                                                    | Outcome                                                                                                                                                   |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| H1  | An accepted decision passed Zod with `nextScenario: null` or `ending: null`, or with an empty `outcome`. The prompt even suggested nulls. | `safeParse` succeeded on all three                          | ✅ `superRefine` ties the fields to `decisionAccepted`, the prompt rule is rewritten, and 5 schema tests added                                            |
+| H2  | A slow link (~30 s) followed by a repair used the whole budget, so the Groq fallback never ran (503 after 55 s)                           | Budget arithmetic plus the SDK source                       | ✅ A repair runs only if it fits with ~8 s left for the next link; test added                                                                             |
+| M1  | Truncated (`length`) and content-filtered output were "repaired", which is pointless, and `finishReason` was lost from the logs           | AI SDK 7.1 throws `NoObjectGeneratedError` before our check | ✅ `length` → next link with no repair; `content-filter` → stop, not retryable; `finishReason` and reasoning tokens are logged                            |
+| M2  | The "budget exhausted" test passed without running anything (`primary.calls() === 0`)                                                     | Probe                                                       | ✅ The test now exercises a slow primary (3.2 s timeout in a 4 s budget); added tests for single repair, the repair prompt, the timeout code and `length` |
+| M3  | The prompt-tag sanitizer could be bypassed (nested tags); the leader name and past decisions were not escaped                             | Probe                                                       | ✅ `<` and `>` are neutralized in all user text; past decisions are wrapped in tags; prompt `tp-v2`                                                       |
+| M4  | The 55 s LLM budget left about 5 s for the claim, write and cold start under `maxDuration` 60 s                                           | Arithmetic                                                  | ✅ Default 45 s, plus `requestBudget()` derived from Vercel `getDeadline()` with a 6 s write reserve                                                      |
+| L1  | Turning-point ids came from the model and could repeat                                                                                    | Code reading                                                | ✅ The server assigns `tp1..tp3`                                                                                                                          |
+| L2  | `updated_at` never changed, so "my sessions" was sorted by creation time                                                                  | Code reading                                                | ✅ `$onUpdate`; raw claim SQL must set it (noted)                                                                                                         |
+| L5  | `retryable: true` even for `NO_PROVIDER`                                                                                                  | Code reading                                                | ✅ Now false for `NO_PROVIDER` and `CONTENT_FILTERED`                                                                                                     |
+| L6  | A timeout wrapped in `APICallError.cause` was logged as `PROVIDER_ERROR`                                                                  | SDK source                                                  | ✅ The `cause` chain is walked                                                                                                                            |
+| L7  | Typos in the chain config were dropped silently; invalid env made health return an HTML 500                                               | Code reading                                                | ✅ Warning log; JSON `MISCONFIGURED` without variable names                                                                                               |
+| L3  | A rejected decision (422) is not stored, so a replay calls the LLM again                                                                  | Design                                                      | 📌 Iteration 3                                                                                                                                            |
+| L4  | A non-UUID id leads to Postgres 22P02 and a 500                                                                                           | Design                                                      | 📌 Iteration 3: `z.uuid()` in the handlers                                                                                                                |
+
+### Performance (done)
+
+| Finding                                                                                                                                       | Outcome                                                                                                                                                           |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The LLM budget started at the LLM call, not at the request; with a cold start, Neon resume and write it could pass 60 s and leave a 90 s lock | ✅ `requestBudget()` from `getDeadline()`; 📌 `maxDuration = 60` and `request.signal` → `abortSignal` in the iteration-3 routes (`abortSignal` already supported) |
+| Repair on a slow link blocked the fallback; repair also ran on truncated or filtered output                                                   | ✅ (same fix as code review H2/M1)                                                                                                                                |
+| pg pool: no query timeout and no keepAlive; with `max: 1` one stuck socket blocked the whole instance                                         | ✅ `max: 3`, `query_timeout: 8 s`, `keepAlive`, connect timeout 5 s                                                                                               |
+| Token cap (1,500) below the Zod maximum; `points.max(4)` while the prompt said 3                                                              | ✅ `max(3)`, prompt says "exactly 3", caps 2,500; reasoning tokens now logged (Gemini `minimal` showed 0, Groq ~43)                                               |
+| `/api/health` pings the DB on every call; a monitor would keep Neon awake (~180 of 100 CU-hours per month)                                    | ✅ DB check memoized for 15 s; documented "no uptime monitor"                                                                                                     |
+| Index coverage for the planned claim and idempotency lookups                                                                                  | Checked: all covered by the PK and unique indexes; no new indexes                                                                                                 |
+| `rate_limits` grows without bound                                                                                                             | 📌 Iteration 3: opportunistic cleanup                                                                                                                             |
+
+### Re-verification after the fixes
+
+- `pnpm check`: lint + typecheck + **43 tests** green (was 29).
+- `pnpm db:generate`: no schema changes; `pnpm db:smoke`: 6/6.
+- Real run:
+  - facts: Gemini 3.6 Flash in 4.0 s, `reasoningTokens: 0`;
+  - story: Groq 120b in 1.6 s with the new `superRefine` schema;
+  - strict JSON Schema accepted the refined schema.

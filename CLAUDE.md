@@ -10,7 +10,7 @@ AI mini app: enter a business leader → 2–3 real career turning points → sh
 - **No automation that runs code by itself:** no git hooks, pre-commit, Claude Code hooks, cron, launch agents. Secret scanning is a manual command.
 - **No installs outside project dependencies** (global packages, runtimes, brew, corepack enable) without the human approving the exact command.
 - **Secrets** live only in `.env.local` and Vercel env. `.env*` is git-ignored; `.env.example` documents variables. Never print key values.
-- **Work in iterations.** Do only the current iteration's scope → `pnpm check` → hand over a ≤5-min manual checklist and 1–4 commit messages → stop and wait.
+- **Work in iterations.** Do only the current iteration's scope → `pnpm check` → **code review, performance audit and security review by independent agents (in parallel), fix confirmed findings** → hand over a ≤5-min manual checklist and 1–4 commit messages → stop and wait.
 - Never invent free-tier limits, model ids or API parameters: verify in official docs and record the source.
 
 ## Stack (December 2026)
@@ -31,4 +31,5 @@ Node 26 LTS · pnpm 12 · Next.js 16.5 (App Router, route handlers, Cache Compon
 - Idempotency: mutating game endpoints take a client `requestId`; a replay returns the stored result without a new LLM call.
 - Session claim: one conditional UPDATE on `current_round` + expected status (or an expired `locked_until`), storing `pending_request_id`; no `version` column and no `failed` status. On a caught LLM error, restore the previous status and return 503 retryable.
 - Tests are offline (LLM faked); `tests/**/*.test.ts`. Run `pnpm check` (biome + tsc + vitest) before handing over.
+- Record every check with evidence in `VERIFICATION.md` (what was checked → finding → fix/decision): LLM fact errors (e.g. wrong years), validation, review findings, CI failures.
 - Log significant AI-process steps in `NOTES.md` (what the agent generated, what review caught, what was rejected, time).
