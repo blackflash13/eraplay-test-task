@@ -5,13 +5,17 @@ import { Pool } from "pg";
 import { getEnv } from "@/env";
 
 function createDb(connectionString: string) {
-  // One connection per function instance; Neon's pooler multiplexes them.
+  // A few connections per Fluid instance (concurrent requests share it); Neon's PgBouncer
+  // multiplexes them cheaply, and max > 1 avoids head-of-line blocking behind one client.
   // Short idle timeout: Neon closes idle connections when it scales to zero.
+  // query_timeout is client-side, so it works through PgBouncer (no startup parameter).
   const pool = new Pool({
     connectionString,
-    max: 1,
+    max: 3,
     idleTimeoutMillis: 5_000,
-    connectionTimeoutMillis: 10_000,
+    connectionTimeoutMillis: 5_000,
+    query_timeout: 8_000,
+    keepAlive: true,
   });
   pool.on("error", (error) => {
     console.error(

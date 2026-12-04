@@ -12,12 +12,20 @@ export const envSchema = z.object({
   DATABASE_URL_UNPOOLED: z.url().optional(),
   GOOGLE_GENERATIVE_AI_API_KEY: z.string().min(1).optional(),
   GROQ_API_KEY: z.string().min(1).optional(),
-  // Ordered provider chain, "provider:model" pairs. See PLAN.md §14.2.
-  LLM_CHAIN: z
+  // Ordered provider chains, "provider:model" pairs (NOTES.md, iteration 2 measurements).
+  // Facts (turning points): accuracy first – Gemini 3.6 Flash was the only model with correct years.
+  LLM_CHAIN_FACTS: z
     .string()
     .min(1)
     .default(
-      "google:gemini-3.5-flash-lite,google:gemini-3.6-flash,groq:openai/gpt-oss-20b",
+      "google:gemini-3.6-flash,google:gemini-3.5-flash-lite,groq:openai/gpt-oss-120b",
+    ),
+  // Story (scenario/consequence): latency first – Groq answers in ~1–2 s vs ~30 s.
+  LLM_CHAIN_STORY: z
+    .string()
+    .min(1)
+    .default(
+      "groq:openai/gpt-oss-120b,google:gemini-3.5-flash-lite,google:gemini-3.6-flash",
     ),
   GEMINI_THINKING_LEVEL: z
     .enum(["minimal", "low", "medium", "high"])

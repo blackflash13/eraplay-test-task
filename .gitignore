@@ -40,3 +40,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local Claude Code state (agent memory, personal settings)
+.claude/settings.local.json
+.claude/agent-memory/

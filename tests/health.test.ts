@@ -12,11 +12,13 @@ vi.mock("@/env", async (importOriginal) => {
 });
 
 const { GET } = await import("@/app/api/health/route");
+const { resetHealthCache } = await import("@/server/health");
 
 describe("GET /api/health", () => {
   beforeEach(() => {
     for (const key of Object.keys(envState)) delete envState[key];
     ping.mockReset();
+    resetHealthCache();
   });
 
   it("is ok when the DB answers and a provider is configured; never cacheable", async () => {
@@ -32,7 +34,10 @@ describe("GET /api/health", () => {
     expect(body).toMatchObject({
       status: "ok",
       db: { status: "ok", ms: 3 },
-      llm: { configured: ["groq:openai/gpt-oss-20b"] },
+      llm: {
+        facts: ["groq:openai/gpt-oss-120b"],
+        story: ["groq:openai/gpt-oss-120b"],
+      },
     });
     expect(JSON.stringify(body)).not.toContain("u:p@");
   });
@@ -57,10 +62,34 @@ describe("GET /api/health", () => {
     expect(await res.json()).toMatchObject({
       db: { status: "not_configured" },
       llm: {
-        configured: [],
+        facts: [],
+        story: [],
         missingKeys: ["GOOGLE_GENERATIVE_AI_API_KEY", "GROQ_API_KEY"],
       },
     });
     expect(ping).not.toHaveBeenCalled();
+  });
+
+  it("memoizes the DB check so polling does not keep the database awake", async () => {
+    Object.assign(envState, {
+      DATABASE_URL: "postgres://u:p@localhost:5434/db",
+      GROQ_API_KEY: "k",
+    });
+    ping.mockResolvedValue(3);
+    await GET();
+    await GET();
+    expect(ping).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns a JSON error without variable details on invalid env", async () => {
+    Object.assign(envState, { DATABASE_URL: "not a url" });
+    const res = await GET();
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.error).toMatchObject({
+      code: "MISCONFIGURED",
+      retryable: false,
+    });
+    expect(JSON.stringify(body)).not.toContain("DATABASE_URL");
   });
 });

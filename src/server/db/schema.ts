@@ -43,9 +43,11 @@ export const sessions = pgTable(
     pendingRequestId: uuid("pending_request_id"),
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
     createdAt: createdAt(),
+    // Raw-SQL updates (session claim) must set updated_at = now() themselves.
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
-      .defaultNow(),
+      .defaultNow()
+      .$onUpdate(() => new Date()),
   },
   (t) => [
     index("sessions_owner_updated_idx").on(t.ownerId, t.updatedAt.desc()),
