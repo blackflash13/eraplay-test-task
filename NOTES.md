@@ -134,3 +134,13 @@ Raw log for the README "How AI was used" section. Times are relative to the 4-ho
   - the global daily counter is never-cut, required before sharing.
 
   All recorded in PLAN §15.
+- Prod smoke 15/15 after the Neon migration and deploy. Iteration 3 closed at about 1:15 on the timer.
+- CI after the iteration 3 push: 10 files, **74/74** tests, including the 9 Postgres integration tests running against the CI Postgres service.
+- CI was red on `7a97dfd`: biome found an unformatted `VERIFICATION.md` table. The agent edited a table cell and handed out the commit commands without running `pnpm lint:fix` / `pnpm check` first. The later commits were already formatted (CI 74/74). New rule: run `pnpm check` immediately before giving commit commands, including after doc-only edits.
+- pnpm 12 reports `ai` and `drizzle-kit` "skills awaiting approval": these packages ship agent skills. Left unapproved on purpose, because third-party Claude files from node_modules are not used.
+
+## Iteration 4: UI (06.12, timer from 20:18)
+
+- The agent built the UI: a client API layer, start screen with 4 examples and "Your stories", turning-point cards, the scene with suggested options and a counter, consequence and running metrics, the ending with "What really happened", `/s/[id]` resume, waiting and error states, and the `requestId` reuse rule from PLAN §15.
+- The agent played full games in a real browser (Chrome extension): a reload mid-game, a gibberish rejection, the session list. It found off-screen waiting indicators and a double-submit gap, and fixed both. One more wrong year from the model was logged (San Bernardino: 2015 instead of 2016).
+- Reviews: no security findings. The performance review caught a paid retry loop on create, fixed by making create idempotent. The code review caught out-of-order polls and a dead "Check again". All fixed; details in VERIFICATION.md.
