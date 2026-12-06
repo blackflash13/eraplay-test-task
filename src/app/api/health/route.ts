@@ -11,8 +11,12 @@ export async function GET() {
   let env: ReturnType<typeof getEnv>;
   try {
     env = getEnv();
-  } catch {
-    // Variable names are logged by parseEnv's error; never return them publicly.
+  } catch (error) {
+    // parseEnv's message holds variable names and issues only, never values.
+    // Log it for the operator; never return it publicly.
+    console.error(
+      JSON.stringify({ evt: "env_invalid", message: (error as Error).message }),
+    );
     return Response.json(
       {
         error: {

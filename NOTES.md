@@ -109,3 +109,7 @@ Raw log for the README "How AI was used" section. Times are relative to the 4-ho
 - **Resumed at 20:32.**
 - Reviews of iterations 1–2 (code, performance, security, run in parallel). All high and medium findings in existing code were fixed; route-level items moved to iteration 3. Details in VERIFICATION.md §5. Rejected: pinning CI actions to SHAs (no secrets, read-only token).
 - Tests 29 → 43. Real LLM run re-verified after the fixes.
+- Decision: keep pnpm `minimumReleaseAgeExclude` for the exact fresh AI SDK versions (security review: narrow, exact pins; revisit once they pass the release-age window).
+- **Stopped for the day at 20:46.** Timer at ~0:55 net (19:32 start, 13 min pause). Next: iteration 3 (game API, quota/CSRF protection) after Neon + Vercel env are set.
+- 20:48: re-review of the fix diff started in the background, off the timer (the human asked not to count it).
+- Re-review done: 2 high, 1 medium, 4 low (VERIFICATION.md §5, "Re-review"). Fixes pending, at the start of the next session.

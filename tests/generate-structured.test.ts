@@ -212,16 +212,69 @@ describe("generateStructured", () => {
     });
   });
 
-  it("stops on content filtering: no repair, no other provider, not retryable", async () => {
+  it("moves to the next link on content-filter (e.g. Gemini RECITATION), no repair", async () => {
     const primary = link("a", { text: '{"title":', finish: "content-filter" });
     const fallback = link("b", '{"title":"Apple","year":2011}');
-    const error = await generateStructured([primary, fallback], req, {
+    const result = await generateStructured([primary, fallback], req, {
       log: silent,
-    }).catch((e: unknown) => e);
+    });
+    expect(result.link).toBe("b");
+    expect(primary.calls()).toBe(1);
+  });
+
+  it("is not retryable only when every link filtered the content", async () => {
+    const filtered = { text: "", finish: "content-filter" as const };
+    const error = await generateStructured(
+      [link("a", filtered), link("b", filtered)],
+      req,
+      { log: silent },
+    ).catch((e: unknown) => e);
     expect((error as LlmUnavailableError).code).toBe("CONTENT_FILTERED");
     expect((error as LlmUnavailableError).retryable).toBe(false);
+  });
+
+  it("a hanging link cannot starve the fallback: time is reserved for the next link", async () => {
+    // Without the reserve the primary would hang for its full 6 s attempt timeout,
+    // leaving 1 s (< 3 s minimum) and no fallback. With it: 3.5 s, then the fallback.
+    const primary = link("a", "hang");
+    const fallback = link("b", '{"title":"Apple","year":2011}');
+    const result = await generateStructured([primary, fallback], req, {
+      log: silent,
+      budget: {
+        attemptTimeoutMs: 6_000,
+        totalMs: 7_000,
+        nextLinkReserveMs: 3_500,
+      },
+    });
+    expect(result.link).toBe("b");
+    expect(fallback.calls()).toBe(1);
+  });
+
+  it("uses whole-millisecond timeouts (fractional ones are rejected by the SDK)", async () => {
+    // A fractional remaining budget used to make every later attempt fail before the call.
+    const primary = link("a", rateLimited);
+    const fallback = link("b", '{"title":"Apple","year":2011}');
+    const result = await generateStructured([primary, fallback], req, {
+      log: silent,
+      budget: { attemptTimeoutMs: 40_000, totalMs: 10_000.5 },
+    });
+    expect(result.link).toBe("b");
     expect(primary.calls()).toBe(1);
-    expect(fallback.calls()).toBe(0);
+  });
+
+  it("repairs on the last link when there is time (no reserve needed)", async () => {
+    const primary = link("a", rateLimited);
+    const last = link("b", "not json", '{"title":"Apple","year":2011}');
+    const result = await generateStructured([primary, last], req, {
+      log: silent,
+      budget: {
+        attemptTimeoutMs: 5_000,
+        totalMs: 10_000,
+        nextLinkReserveMs: 20_000,
+      },
+    });
+    expect(result.link).toBe("b");
+    expect(last.calls()).toBe(2);
   });
 
   it("throws a retryable LlmUnavailableError when every link fails", async () => {

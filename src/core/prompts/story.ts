@@ -68,5 +68,5 @@ export function finalConsequencePrompt(
 
 <player_decision>${sanitizeDecision(decision)}</player_decision>
 
-This is the final round. Write the consequence, update the metrics, and close the story: an epilogue, a short verdict on the player's leadership, and "historyComparison" contrasting the player's path with what ${ctx.leaderName} actually did (${ctx.turningPoint.whatActuallyHappened}).`;
+This is the final round. Write the consequence, update the metrics, and close the story: an epilogue, a short verdict on the player's leadership, and "historyComparison" contrasting the player's path with what ${sanitizeUserText(ctx.leaderName, 120)} actually did (${ctx.turningPoint.whatActuallyHappened}).`;
 }

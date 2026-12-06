@@ -66,7 +66,7 @@ export type LlmErrorCode =
   | "BUDGET_EXHAUSTED";
 
 export class LlmUnavailableError extends Error {
-  /** Misconfiguration and filtered content do not get better on retry. */
+  /** Misconfiguration, or content filtered by every link, does not get better on retry. */
   readonly retryable: boolean;
   constructor(
     readonly code: LlmErrorCode,
@@ -159,9 +159,19 @@ export async function generateStructured<T>(
     link: LlmLink,
     kind: AttemptLog["kind"],
     prompt: string,
+    /** Time kept for later links: a hanging link must not starve the fallback. */
+    reserveMs: number,
   ): Promise<AttemptOutcome<T>> => {
     const remaining = deadline - performance.now();
-    const timeout = Math.min(budget.attemptTimeoutMs, remaining);
+    // Whole milliseconds: the AI SDK rejects a fractional timeout before calling the model
+    // (found in re-review: every fallback after a slow link failed as PROVIDER_ERROR).
+    const timeout = Math.floor(
+      Math.min(
+        budget.attemptTimeoutMs,
+        Math.max(MIN_ATTEMPT_MS, remaining - reserveMs),
+        remaining,
+      ),
+    );
     const t0 = performance.now();
     const entry: AttemptLog = {
       evt: "llm_call",
@@ -243,16 +253,18 @@ export async function generateStructured<T>(
       lastCode = "BUDGET_EXHAUSTED";
       break;
     }
-    const first = await attempt(link, "primary", req.prompt);
+    const hasNextLink = index < chain.length - 1;
+    const reserveMs = hasNextLink ? nextLinkReserveMs : 0;
+    const first = await attempt(link, "primary", req.prompt, reserveMs);
     if (first.ok) return done(first.data, link);
     lastCode = first.code;
-    // Another provider would most likely filter the same content: stop here.
-    if (first.code === "CONTENT_FILTERED") break;
+    // "content-filter" also covers Gemini RECITATION, which another provider usually
+    // does not hit: no repair, move on. Non-retryable only if the last link filtered too.
+    if (first.code === "CONTENT_FILTERED") continue;
 
     // A repair costs about as much as the first attempt. Only spend it if it can finish
     // and still leave room for the next link; otherwise the fallback is the better bet.
     const remaining = deadline - performance.now();
-    const hasNextLink = index < chain.length - 1;
     const repairAffordable =
       remaining >=
       Math.max(MIN_ATTEMPT_MS, (first.ms ?? 0) * 1.2) +
@@ -268,10 +280,10 @@ export async function generateStructured<T>(
         link,
         "repair",
         repairPrompt(req.prompt, first.rawText, first.validationError),
+        reserveMs,
       );
       if (repaired.ok) return done(repaired.data, link);
       lastCode = repaired.code;
-      if (repaired.code === "CONTENT_FILTERED") break;
     }
   }
   throw new LlmUnavailableError(lastCode, attempts);
