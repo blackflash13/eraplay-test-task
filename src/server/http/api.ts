@@ -2,7 +2,6 @@ import { z } from "zod";
 import { LlmUnavailableError } from "@/core/llm/generate-structured";
 import { describeDbError } from "@/server/db/retry";
 
-/** Every error response: `{ error: { code, message, retryable, ...details } }`. */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -33,7 +32,6 @@ function errorBody(error: ApiError) {
   };
 }
 
-/** Maps any thrown error to the public error format; never leaks SQL, prompts or stack traces. */
 export function toErrorResponse(error: unknown): Response {
   if (error instanceof ApiError) return json(errorBody(error), error.status);
   if (error instanceof LlmUnavailableError) {
@@ -53,7 +51,6 @@ export function toErrorResponse(error: unknown): Response {
     return json(errorBody(apiError), apiError.status);
   }
   const described = describeDbError(error);
-  // Unique violation: a concurrent or reused request lost the race – not a server fault.
   if (described.codes.includes("23505")) {
     return json(
       errorBody(
@@ -82,7 +79,6 @@ export function toErrorResponse(error: unknown): Response {
 
 const MAX_BODY_BYTES = 4_096;
 
-/** Reads a small JSON body and validates it; 415 / 413 / 400 on bad input. */
 export async function readJson<T>(
   request: Request,
   schema: z.ZodType<T>,
@@ -91,8 +87,6 @@ export async function readJson<T>(
   if (!type.toLowerCase().startsWith("application/json")) {
     throw new ApiError(415, "UNSUPPORTED_MEDIA_TYPE", "Send application/json.");
   }
-  // Cheap early reject when the length is declared; it may be absent (chunked), so the
-  // actual text is checked too.
   const declared = Number(request.headers.get("content-length") ?? 0);
   if (declared > MAX_BODY_BYTES) {
     throw new ApiError(413, "PAYLOAD_TOO_LARGE", "Request body is too large.");
@@ -125,7 +119,6 @@ export async function readJson<T>(
   return parsed.data;
 }
 
-/** Session ids are UUIDs; anything else is a 404 (not a Postgres 22P02 → 500). */
 export function parseSessionId(id: string): string {
   const parsed = z.uuid().safeParse(id);
   if (!parsed.success) {

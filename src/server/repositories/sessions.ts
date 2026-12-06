@@ -1,7 +1,8 @@
 import { and, asc, desc, eq, exists, lt, or, sql } from "drizzle-orm";
+import { LOCK_SECONDS } from "@/core/limits";
 import type { Ending, Scenario, StoredConsequence } from "@/core/schemas/story";
 import type { TurningPoint } from "@/core/schemas/turning-points";
-import { LOCK_SECONDS, type SessionStatus } from "@/core/session/game";
+import type { SessionStatus } from "@/core/session/game";
 import type { Db } from "@/server/db/client";
 import {
   type RoundRow,
@@ -11,7 +12,6 @@ import {
 } from "@/server/db/schema";
 
 export type NewSession = {
-  /** App-generated, so a retried insert after a lost reply cannot create a duplicate. */
   id: string;
   ownerId: string;
   leaderInput: string;
@@ -28,7 +28,6 @@ export function createSessionRepository(db: Db) {
         .onConflictDoNothing({ target: sessions.id })
         .returning();
       if (row) return row;
-      // A retry after a committed insert whose reply was lost: return the existing row.
       const [existing] = await db
         .select()
         .from(sessions)
@@ -39,7 +38,6 @@ export function createSessionRepository(db: Db) {
       return existing;
     },
 
-    /** Session + its rounds in ONE query (LEFT JOIN), scoped by owner. */
     async getWithRounds(
       id: string,
       ownerId: string,
@@ -58,18 +56,12 @@ export function createSessionRepository(db: Db) {
       };
     },
 
-    /**
-     * Claims the session for one generation with a single conditional UPDATE: the expected
-     * round and status, or an abandoned claim (generating with an expired lock). Returns the
-     * claimed row, or null when another state wins (replay / in progress / stale).
-     */
     async claim(input: {
       id: string;
       ownerId: string;
       expectedRound: number;
       expectedStatus: SessionStatus;
       requestId: string;
-      /** On a retried claim: our own claim may have committed before the reply was lost. */
       allowOwnPending?: boolean;
     }): Promise<SessionRow | null> {
       const ownPending = input.allowOwnPending
@@ -91,8 +83,6 @@ export function createSessionRepository(db: Db) {
             eq(sessions.id, input.id),
             eq(sessions.ownerId, input.ownerId),
             eq(sessions.currentRound, input.expectedRound),
-            // A request id that already produced a result or a rejection never claims again:
-            // that is a replay (stored result, no LLM call) or a reused id (409).
             sql`${sessions.rejectedRequestId} is distinct from ${input.requestId}`,
             sql`not ${exists(
               db
@@ -122,10 +112,6 @@ export function createSessionRepository(db: Db) {
       return row ?? null;
     },
 
-    /**
-     * Undo a claim after an LLM error or a rejected decision (only our own claim).
-     * A rejection is remembered so its replay returns the same 422 without an LLM call.
-     */
     async release(input: {
       id: string;
       requestId: string;
@@ -154,7 +140,6 @@ export function createSessionRepository(db: Db) {
         );
     },
 
-    /** Where (if anywhere) this request id already left a result in the session. */
     async findRequest(
       sessionId: string,
       requestId: string,
@@ -182,7 +167,6 @@ export function createSessionRepository(db: Db) {
       };
     },
 
-    /** Rounds only (the claim already returned the session row). */
     async listRounds(sessionId: string): Promise<RoundRow[]> {
       return db
         .select()
@@ -191,7 +175,6 @@ export function createSessionRepository(db: Db) {
         .orderBy(asc(rounds.idx));
     },
 
-    /** Stores round 1 and moves the session to awaiting_decision – only if we still hold the claim. */
     async saveFirstRound(input: {
       id: string;
       requestId: string;
@@ -221,7 +204,6 @@ export function createSessionRepository(db: Db) {
       });
     },
 
-    /** Stores a decided round plus the next round or the ending – only if we still hold the claim. */
     async saveDecision(input: {
       id: string;
       requestId: string;
@@ -266,7 +248,6 @@ export function createSessionRepository(db: Db) {
       });
     },
 
-    /** "My sessions" list: light columns only, newest first. */
     async listByOwner(ownerId: string, limit = 20) {
       return db
         .select({
@@ -285,7 +266,6 @@ export function createSessionRepository(db: Db) {
   };
 }
 
-/** The writer must still hold the claim it made (a lock that expired may have been re-claimed). */
 function heldClaim(id: string, requestId: string) {
   return and(
     eq(sessions.id, id),

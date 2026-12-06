@@ -5,12 +5,6 @@ export type DbStatus =
   | { status: "ok"; ms: number }
   | { status: "error" | "not_configured" };
 
-/**
- * The DB check is memoized per instance: a public endpoint polled often must not keep
- * Neon awake (scale-to-zero) or burn its compute allowance. Do not attach an uptime
- * monitor to this route. The in-flight promise is shared, so concurrent requests after
- * expiry trigger a single ping.
- */
 const DB_CHECK_TTL_MS = 15_000;
 let lastDbCheck: { at: number; value: Promise<DbStatus> } | undefined;
 
@@ -34,7 +28,6 @@ export function checkDb(configured: boolean): Promise<DbStatus> {
   return lastDbCheck.value;
 }
 
-/** Test hook: forget the memoized DB check. */
 export function resetHealthCache() {
   lastDbCheck = undefined;
 }

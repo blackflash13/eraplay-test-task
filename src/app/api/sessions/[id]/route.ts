@@ -8,7 +8,6 @@ import {
 } from "@/server/http/api";
 import { readOwner } from "@/server/http/owner";
 
-/** Load (resume) a session. Another owner's session is a 404, not a 403. */
 export async function GET(
   _request: Request,
   ctx: RouteContext<"/api/sessions/[id]">,

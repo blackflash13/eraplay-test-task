@@ -1,9 +1,3 @@
-/**
- * Manual check against real providers (uses quota: 2 calls by default).
- *   pnpm try:llm "Tim Cook"            turning points + one heavy consequence call (latency)
- *   pnpm try:llm "Tim Cook" --no-heavy turning points only
- *   LLM_CHAIN_FACTS=groq:openai/gpt-oss-120b pnpm try:llm "Tim Cook"   force a chain
- */
 import { generateStructured } from "@/core/llm/generate-structured";
 import {
   consequenceWithNextScenarioPrompt,
@@ -59,7 +53,6 @@ if (selection.kind !== "ok" || !heavy) process.exit(0);
 
 const point = selection.points[0];
 if (!point) process.exit(0);
-// Fixture scenario: we only measure the heaviest call (consequence + next scenario).
 const scenario: Scenario = {
   title: point.title,
   setting: `${point.year}`,

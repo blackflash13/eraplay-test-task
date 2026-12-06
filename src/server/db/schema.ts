@@ -24,10 +24,6 @@ export const sessionStatus = pgEnum("session_status", [
   "ended",
 ]);
 
-/**
- * One playthrough. Claimed for generation by a single conditional UPDATE on
- * (current_round, status | expired locked_until) – see PLAN.md §14.
- */
 export const sessions = pgTable(
   "sessions",
   {
@@ -36,7 +32,6 @@ export const sessions = pgTable(
     leaderInput: text("leader_input").notNull(),
     leaderName: text("leader_name").notNull(),
     status: sessionStatus("status").notNull().default("choosing"),
-    // 2–3 turning points, including the hidden "what actually happened".
     turningPoints: jsonb("turning_points").$type<TurningPoint[]>().notNull(),
     chosenIndex: integer("chosen_index"),
     currentRound: integer("current_round").notNull().default(0),
@@ -44,12 +39,9 @@ export const sessions = pgTable(
     ending: jsonb("ending").$type<Ending>(),
     pendingRequestId: uuid("pending_request_id"),
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
-    // Last rejected decision (422): a replay with the same request id returns the stored
-    // nudge instead of calling the LLM again.
     rejectedRequestId: uuid("rejected_request_id"),
     rejectedNudge: text("rejected_nudge"),
     createdAt: createdAt(),
-    // Raw-SQL updates (session claim) must set updated_at = now() themselves.
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -71,9 +63,7 @@ export const rounds = pgTable(
     scenario: jsonb("scenario").$type<Scenario>().notNull(),
     decision: text("decision"),
     consequence: jsonb("consequence").$type<StoredConsequence>(),
-    // Request that created this round (choose, or the previous round's decide).
     requestId: uuid("request_id").notNull(),
-    // Request that decided this round; replays return the stored consequence.
     decisionRequestId: uuid("decision_request_id"),
     createdAt: createdAt(),
   },
@@ -86,7 +76,6 @@ export const rounds = pgTable(
   ],
 );
 
-/** Turning points per normalized leader name; invalidated by prompt_version (no TTL). */
 export const leaderCache = pgTable(
   "leader_cache",
   {
@@ -99,7 +88,6 @@ export const leaderCache = pgTable(
   (t) => [primaryKey({ columns: [t.normalizedName, t.promptVersion] })],
 );
 
-/** Fixed-window counters: key = hashed IP or 'global:day'. */
 export const rateLimits = pgTable(
   "rate_limits",
   {

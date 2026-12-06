@@ -17,7 +17,6 @@ const chooseBody = z.object({
   requestId: z.uuid(),
 });
 
-/** Pick a turning point → round 1 scenario. Replaying the same requestId returns the stored result. */
 export async function POST(
   request: Request,
   ctx: RouteContext<"/api/sessions/[id]/choose">,
@@ -32,8 +31,6 @@ export async function POST(
       id,
       ownerId,
       ...body,
-      // No abortSignal: the generation outlives a disconnected client, so its retry
-      // (same requestId) gets IN_PROGRESS → the stored result, not a second LLM call.
       llm: { budget: () => requestBudget(started) },
     });
     return json({ session });

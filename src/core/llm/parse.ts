@@ -4,13 +4,11 @@ export type ParseResult<T> =
   | { ok: true; value: T }
   | { ok: false; error: string };
 
-/** Removes a surrounding ```json … ``` fence if present. */
 function stripFence(text: string): string {
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
   return (fenced?.[1] ?? text).trim();
 }
 
-/** Returns the first balanced {...} block, ignoring braces inside strings. */
 export function extractFirstJsonObject(text: string): string | null {
   const start = text.indexOf("{");
   if (start === -1) return null;
@@ -32,10 +30,9 @@ export function extractFirstJsonObject(text: string): string | null {
       if (depth === 0) return text.slice(start, i + 1);
     }
   }
-  return null; // unbalanced – most likely truncated output
+  return null;
 }
 
-/** Lenient JSON extraction from raw model text. */
 export function parseJsonLoose(text: string): ParseResult<unknown> {
   const candidate = stripFence(text);
   try {
@@ -51,7 +48,6 @@ export function parseJsonLoose(text: string): ParseResult<unknown> {
   }
 }
 
-/** Parse + validate; on failure returns a compact, model-readable error list. */
 export function parseStructured<T>(
   text: string,
   schema: z.ZodType<T>,

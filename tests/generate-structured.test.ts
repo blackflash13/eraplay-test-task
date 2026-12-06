@@ -38,7 +38,6 @@ type DoGenerate = ConstructorParameters<
     : never
   : never;
 
-/** A link whose model returns the given responses in order (functions may throw). */
 function link(
   id: string,
   ...steps: Array<
@@ -174,8 +173,8 @@ describe("generateStructured", () => {
       log: silent,
     }).catch((e: unknown) => e);
     expect((error as LlmUnavailableError).code).toBe("INVALID_OUTPUT");
-    expect(primary.calls()).toBe(2); // primary + its single repair
-    expect(fallback.calls()).toBe(1); // no second repair on the next link
+    expect(primary.calls()).toBe(2);
+    expect(fallback.calls()).toBe(1);
     expect(primary.prompts[1]).toContain(
       "did not match the required JSON schema",
     );
@@ -234,8 +233,6 @@ describe("generateStructured", () => {
   });
 
   it("a hanging link cannot starve the fallback: time is reserved for the next link", async () => {
-    // Without the reserve the primary would hang for its full 6 s attempt timeout,
-    // leaving 1 s (< 3 s minimum) and no fallback. With it: 3.5 s, then the fallback.
     const primary = link("a", "hang");
     const fallback = link("b", '{"title":"Apple","year":2011}');
     const result = await generateStructured([primary, fallback], req, {
@@ -251,7 +248,6 @@ describe("generateStructured", () => {
   });
 
   it("uses whole-millisecond timeouts (fractional ones are rejected by the SDK)", async () => {
-    // A fractional remaining budget used to make every later attempt fail before the call.
     const primary = link("a", rateLimited);
     const fallback = link("b", '{"title":"Apple","year":2011}');
     const result = await generateStructured([primary, fallback], req, {
@@ -303,7 +299,6 @@ describe("generateStructured", () => {
   });
 
   it("does not start a new attempt when a slow link used up the total budget", async () => {
-    // The primary hangs until its 3.2 s timeout; 0.8 s remain < 3 s minimum per attempt.
     const primary = link("a", "hang");
     const fallback = link("b", '{"title":"Apple","year":2011}');
     const error = await generateStructured([primary, fallback], req, {

@@ -1,10 +1,3 @@
-/**
- * Full game flow against a running server (real LLM calls: ~5 per run).
- *   pnpm smoke                                   → http://localhost:3000
- *   pnpm smoke https://eraplay-test-task.vercel.app
- * Checks: create → choose → 3 decisions → ended; replaying a decide with the same requestId
- * returns the stored result; another owner's cookie gets 404.
- */
 import { randomUUID } from "node:crypto";
 
 const base = (process.argv[2] ?? "http://localhost:3000").replace(/\/$/, "");
@@ -77,13 +70,10 @@ check(
 
 const decisions = [
   "I take the job and immediately audit every factory and supplier contract.",
-  // An unexpected but legitimate strategic move: must be accepted (it was rejected
-  // by the first prompt version – see VERIFICATION.md).
   "I close our own factories and move to contract manufacturing in Asia.",
   "I invest the savings into a just-in-time inventory system and tell investors.",
 ];
 
-// Gibberish is refused (422 + nudge) and does not spend the round.
 const junk = await call("POST", `/api/sessions/${session.id}/decide`, {
   decision: "asdf qwer zxcv lol",
   requestId: randomUUID(),

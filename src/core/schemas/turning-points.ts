@@ -1,13 +1,7 @@
 import { z } from "zod";
 
-/**
- * LLM schemas: every field is required (nullable instead of optional) so the same
- * JSON Schema works with Groq strict mode. Text limits are ~2× the prompt targets:
- * Zod guards structure, not word counts (PLAN.md §14.6).
- */
 export const turningPointSchema = z.object({
   id: z.string().min(1).max(40),
-  // A turning point is in the past: anything after the current year is a hallucination.
   year: z.number().int().min(1850).max(new Date().getUTCFullYear()),
   title: z.string().min(3).max(120),
   context: z.string().min(10).max(700),
@@ -20,8 +14,6 @@ export const turningPointsResultSchema = z.object({
   status: z.enum(["ok", "unknown", "not_business_leader", "ambiguous"]),
   canonicalName: z.string().max(120).nullable(),
   candidates: z.array(z.string().max(120)).max(5).nullable(),
-  // Tolerant: the prompt asks for exactly 3, but a 4th or 5th point must not cost a repair
-  // call (4–28 s on Gemini); selectTurningPoints keeps the best 3.
   points: z.array(turningPointSchema).max(5),
 });
 
@@ -36,10 +28,6 @@ export type TurningPointsSelection =
       candidates: string[];
     };
 
-/**
- * Prefer high-confidence moments; fall back to medium when fewer than 2 are high.
- * Refuse only on a non-ok status, or when fewer than 2 usable moments remain.
- */
 export function selectTurningPoints(
   result: TurningPointsResult,
 ): TurningPointsSelection {
@@ -57,9 +45,6 @@ export function selectTurningPoints(
   if (usable.length < 2 || !result.canonicalName) {
     return { kind: "refused", reason: "insufficient", candidates };
   }
-  // Take the model's first 3 (its own ranking), then order chronologically: sorting first
-  // would drop the most recent – often the best-known – events.
-  // Server-assigned ids: the model's ids may repeat, and `choose` looks points up by id.
   const points = usable
     .slice(0, 3)
     .sort((a, b) => a.year - b.year)
@@ -67,7 +52,6 @@ export function selectTurningPoints(
   return { kind: "ok", leaderName: result.canonicalName, points };
 }
 
-/** Public view: never leak the "what actually happened" spoiler before the ending. */
 export function toPublicTurningPoint(point: TurningPoint) {
   const {
     whatActuallyHappened: _spoiler,

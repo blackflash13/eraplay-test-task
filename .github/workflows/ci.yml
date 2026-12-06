@@ -12,7 +12,6 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Real Postgres for the game-service integration tests (claim/replay live in SQL).
     services:
       postgres:
         image: postgres:19

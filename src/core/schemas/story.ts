@@ -1,13 +1,11 @@
 import { z } from "zod";
 
-/** Scenario of one round. Prompt asks for 80–140 words; Zod allows ~2×. */
 export const scenarioSchema = z.object({
   title: z.string().min(3).max(120),
   setting: z.string().min(3).max(300),
   narrative: z.string().min(100).max(2_000),
   stakeholders: z.array(z.string().min(2).max(120)).min(1).max(5),
   pressure: z.string().min(5).max(400),
-  // Prompt asks for 3; 2–4 is accepted so an off-by-one does not cost a repair call.
   suggestedOptions: z.array(z.string().min(3).max(200)).min(2).max(4),
 });
 
@@ -30,11 +28,6 @@ type Consequence = {
   outcome: string;
 };
 
-/**
- * Cross-field rules JSON Schema cannot express: an accepted decision must carry a real
- * outcome and the continuation; a rejected one must carry a nudge. A failed refinement
- * makes the SDK throw NoObjectGeneratedError, which triggers the repair/fallback path.
- */
 function requireContinuation(
   value: Consequence,
   continuation: unknown,
@@ -65,7 +58,6 @@ function requireContinuation(
   }
 }
 
-/** Rounds 1..N-1: consequence of the decision plus the next scenario (one call). */
 export const consequenceWithNextScenarioSchema = z
   .object({
     ...consequenceCore,
@@ -75,7 +67,6 @@ export const consequenceWithNextScenarioSchema = z
     requireContinuation(v, v.nextScenario, "nextScenario", ctx),
   );
 
-/** Round N: the server, not the model, decides that the story ends here. */
 export const finalConsequenceSchema = z
   .object({
     ...consequenceCore,
@@ -97,5 +88,4 @@ export type FinalConsequence = z.infer<typeof finalConsequenceSchema>;
 
 export type Metrics = z.infer<typeof metricsSchema>;
 export type Ending = NonNullable<FinalConsequence["ending"]>;
-/** What is stored per decided round (the continuation lives in the next round / ending). */
 export type StoredConsequence = { outcome: string; metrics: Metrics };

@@ -6,7 +6,6 @@ import { createGameService, type GameService } from "./service";
 
 let service: GameService | undefined;
 
-/** Composition root for route handlers (one per instance). */
 export function getGameService(): GameService {
   if (!service) {
     const env = getEnv();

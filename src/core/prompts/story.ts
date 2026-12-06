@@ -1,3 +1,4 @@
+import { MAX_DECISION_LENGTH } from "../limits";
 import type { Scenario } from "../schemas/story";
 import type { TurningPoint } from "../schemas/turning-points";
 import { sanitizeUserText } from "./sanitize";
@@ -18,24 +19,16 @@ Rules:
 export type StoryContext = {
   leaderName: string;
   turningPoint: TurningPoint;
-  /** Previous rounds in order: scenario title, decision and outcome. */
   transcript: { scenarioTitle: string; decision: string; outcome: string }[];
   currentScenario: Scenario;
   round: number;
   maxRounds: number;
 };
 
-export const MAX_DECISION_LENGTH = 500;
-
-/**
- * Model-generated text that goes back into a prompt (facts, scenarios, outcomes) is
- * neutralized like user text: a player could have steered it into tag-like content.
- */
 function modelText(text: string, maxLength: number): string {
   return sanitizeUserText(text, maxLength);
 }
 
-/** Store the decision already sanitized; prompts sanitize again (idempotent). */
 export function sanitizeDecision(decision: string): string {
   return sanitizeUserText(decision, MAX_DECISION_LENGTH);
 }
@@ -56,10 +49,6 @@ function header(ctx: StoryContext): string {
   ].join("\n\n");
 }
 
-/**
- * Round 1: the opening scenario. The "what actually happened" spoiler is deliberately
- * NOT passed, so the story model cannot leak it before the ending.
- */
 export function firstScenarioPrompt(
   leaderName: string,
   turningPoint: TurningPoint,
@@ -73,7 +62,6 @@ Stakes: ${modelText(turningPoint.stakes, 500)}
 Write the opening scenario for round 1 of ${maxRounds}: the player is ${sanitizeUserText(leaderName, 120)} right before this decision. Set the scene, name the people involved and the pressure, and offer 3 short suggested options. Do not reveal or hint at what really happened.`;
 }
 
-/** Rounds 1..N-1: consequence plus the next scenario in a single call. */
 export function consequenceWithNextScenarioPrompt(
   ctx: StoryContext,
   decision: string,
@@ -85,7 +73,6 @@ export function consequenceWithNextScenarioPrompt(
 Write the consequence of this decision, update the metrics, then write the scenario for round ${ctx.round + 1} of ${ctx.maxRounds} that follows from it (a new dilemma, not a repeat).`;
 }
 
-/** Round N: consequence plus the ending and the comparison with real history. */
 export function finalConsequencePrompt(
   ctx: StoryContext,
   decision: string,

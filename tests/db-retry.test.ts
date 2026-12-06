@@ -3,7 +3,6 @@ import { isTransientDbError, withDbRetry } from "@/server/db/retry";
 
 const pgError = (code: string, message = "boom") =>
   Object.assign(new Error(message), { code });
-/** Drizzle wraps driver errors: the pg error is the `cause`. */
 const wrapped = (cause: unknown) =>
   Object.assign(new Error("Failed query: select 1"), { cause });
 

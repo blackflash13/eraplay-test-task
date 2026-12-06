@@ -38,7 +38,6 @@ describe("selectTurningPoints", () => {
     expect(result.kind).toBe("ok");
     if (result.kind === "ok") {
       expect(result.points.map((p) => p.year)).toEqual([2011, 2014]);
-      // ids are assigned by the server, not trusted from the model
       expect(result.points.map((p) => p.id)).toEqual(["tp1", "tp2"]);
     }
   });

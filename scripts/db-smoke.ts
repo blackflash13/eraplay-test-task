@@ -1,8 +1,3 @@
-/**
- * Round-trip check of the session repository against a real database
- * (local docker or Neon). Creates rows under a random owner and deletes them.
- *   pnpm db:smoke
- */
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Scenario } from "@/core/schemas/story";

@@ -1,19 +1,9 @@
-/**
- * One retry for *connection-level* DB failures: a socket that died while the Fluid
- * instance was frozen, Neon closing idle connections or resuming from scale-to-zero,
- * or a connect timeout. Most fail before the statement runs, but a reset can also arrive
- * after a commit – so only wrap operations that are safe to repeat (reads, conditional
- * writes guarded by our own request id). `fn` gets the attempt number (0, 1) so a
- * retried claim can recognise its own committed claim. Query timeouts and SQL errors
- * are not retried.
- */
 const TRANSIENT_CODES = new Set([
   "ECONNRESET",
   "ECONNREFUSED",
   "ETIMEDOUT",
   "EPIPE",
   "EAI_AGAIN",
-  // Postgres: connection exceptions (class 08) and admin/crash shutdown (57P0x).
   "08000",
   "08001",
   "08003",
@@ -29,7 +19,6 @@ const TRANSIENT_MESSAGE =
 
 const RETRY_DELAY_MS = 250;
 
-/** Walks the `cause` chain: Drizzle wraps the pg error in DrizzleQueryError. */
 function* errorChain(error: unknown): Generator<unknown> {
   for (let e = error, depth = 0; e && depth < 5; depth++) {
     yield e;
@@ -46,7 +35,6 @@ export function isTransientDbError(error: unknown): boolean {
   return false;
 }
 
-/** Safe to log: error class names and codes only (no SQL, parameters or URLs). */
 export function describeDbError(error: unknown): {
   names: string[];
   codes: string[];

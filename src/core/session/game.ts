@@ -9,13 +9,6 @@ import {
   toPublicTurningPoint,
 } from "../schemas/turning-points";
 
-/**
- * Session state machine (pure). Transitions:
- *   choosing --choose--> generating --ok--> awaiting_decision (round 1)
- *   awaiting_decision --decide--> generating --ok--> awaiting_decision (round+1) | ended
- *   generating --LLM error / rejected decision--> previous status (lock released)
- *   generating with an expired lock can be claimed again (crashed function).
- */
 export type SessionStatus =
   | "choosing"
   | "awaiting_decision"
@@ -29,20 +22,12 @@ export const EXPECTED_STATUS: Record<GameAction, SessionStatus> = {
   decide: "awaiting_decision",
 };
 
-/** Lock > maxDuration (60 s) > LLM budget (≤ 45 s). */
-export const LOCK_SECONDS = 90;
-
 export function isFinalRound(round: number, maxRounds: number): boolean {
   return round >= maxRounds;
 }
 
 export type ClaimMiss = "IN_PROGRESS" | "STALE";
 
-/**
- * Why a conditional claim matched no row (after the replay lookup found nothing):
- * the same request is still generating under a live lock → IN_PROGRESS (poll);
- * anything else (other request, other round, ended) → STALE (re-read the session).
- */
 export function classifyClaimMiss(input: {
   status: SessionStatus;
   pendingRequestId: string | null;
@@ -93,11 +78,6 @@ export type RoundView = {
   consequence: StoredConsequence | null;
 };
 
-/**
- * A "generating" session whose lock expired (crashed function, lost write) is not
- * generating any more: report the status the player can act on, so the UI re-submits
- * instead of polling forever. The claim accepts that re-submit.
- */
 export function effectiveStatus(
   session: Pick<SessionView, "status" | "lockedUntil" | "currentRound">,
   now: Date,
@@ -111,10 +91,6 @@ export function effectiveStatus(
   return session.status;
 }
 
-/**
- * The one DTO used by every API response (and later the page): the "what actually
- * happened" spoiler is revealed only for the chosen point, and only once the game ended.
- */
 export function toPublicSession(
   session: SessionView,
   rounds: RoundView[],

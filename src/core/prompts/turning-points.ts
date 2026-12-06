@@ -1,8 +1,6 @@
+import { MAX_LEADER_INPUT_LENGTH } from "../limits";
 import { sanitizeUserText } from "./sanitize";
 
-export const MAX_LEADER_INPUT_LENGTH = 80;
-
-/** Bump to invalidate the leader cache when the prompt or schema changes. */
 export const TURNING_POINTS_PROMPT_VERSION = "tp-v2";
 
 export const TURNING_POINTS_SYSTEM = `You are a meticulous business historian for an interactive edutainment app.
@@ -24,7 +22,6 @@ export function turningPointsPrompt(leaderInput: string): string {
   return `Name entered by the player: <leader_name>${sanitizeUserText(leaderInput, MAX_LEADER_INPUT_LENGTH)}</leader_name>`;
 }
 
-/** Cache key: NFKC, lowercase, trimmed, single spaces, no diacritics. */
 export function normalizeLeaderName(input: string): string {
   return input
     .normalize("NFKD")

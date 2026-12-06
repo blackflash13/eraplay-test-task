@@ -1,8 +1,3 @@
-/**
- * Neutralizes user-controlled text before it is embedded in a prompt: strips control
- * characters and replaces angle brackets, so no input (nested, spaced or partial tags
- * included) can close or open our <player_decision>/<leader_name> delimiters.
- */
 export function sanitizeUserText(input: string, maxLength: number): string {
   return (
     input
