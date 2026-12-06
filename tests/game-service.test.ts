@@ -1,8 +1,3 @@
-/**
- * Integration tests of the game service against a real Postgres (claim / replay /
- * release semantics live in SQL) with fake LLM links. Runs when TEST_DATABASE_URL is
- * set: locally (docker, port 5434) and in CI (Postgres service). Skipped otherwise.
- */
 import { randomUUID } from "node:crypto";
 import { MockLanguageModelV4 } from "ai/test";
 import { eq, sql } from "drizzle-orm";
@@ -29,7 +24,6 @@ const usage = {
 
 type Step = unknown | Error;
 
-/** A fake LLM link answering from a queue; counts calls. */
 function fakeLink(
   queue: Step[],
   before?: () => Promise<void>,
@@ -266,7 +260,7 @@ describe.skipIf(!url)("game service (real Postgres, fake LLM)", () => {
         .catch((e: unknown) => e);
     expect(code(await attempt())).toBe("DECISION_REJECTED");
     expect(code(await attempt())).toBe("DECISION_REJECTED");
-    expect(storyLink.calls()).toBe(2); // choose + one decide
+    expect(storyLink.calls()).toBe(2);
     expect((await svc.view(s.id, owner)).status).toBe("awaiting_decision");
   });
 
@@ -386,6 +380,31 @@ describe.skipIf(!url)("game service (real Postgres, fake LLM)", () => {
       llm,
     });
     expect(v.currentRound).toBe(1);
+  });
+
+  it("create with the same requestId replays the session without a second facts call", async () => {
+    const factsLink = fakeLink([facts]);
+    const svc = createGameService({
+      repo,
+      factsChain: [factsLink],
+      storyChain: [fakeLink([scenario])],
+    });
+    const requestId = randomUUID();
+    const first = await svc.create({
+      ownerId: owner,
+      leaderInput: "tim cook",
+      requestId,
+      llm,
+    });
+    const again = await svc.create({
+      ownerId: owner,
+      leaderInput: "tim cook",
+      requestId,
+      llm,
+    });
+    expect(again.id).toBe(requestId);
+    expect(again.id).toBe(first.id);
+    expect(factsLink.calls()).toBe(1);
   });
 
   it("another owner gets 404 everywhere", async () => {

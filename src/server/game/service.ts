@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { MIN_DECISION_LENGTH } from "@/core/limits";
 import {
   type Budget,
   generateStructured,
@@ -42,12 +43,10 @@ export type GameDeps = {
   repo: SessionRepository;
   factsChain: LlmLink[];
   storyChain: LlmLink[];
-  /** Optional DB warm-up started in parallel with the slow facts call. */
   warmDb?: () => Promise<unknown>;
 };
 
 export type LlmCallOptions = {
-  /** Evaluated right before the LLM call, so DB time spent first counts against it. */
   budget: () => Budget;
   abortSignal?: AbortSignal;
 };
@@ -67,7 +66,6 @@ const REFUSAL_MESSAGES = {
     "We could not find enough well-documented turning points. Try another leader.",
 } as const;
 
-/** The final round's prompt contains the real outcome: never echo a model nudge from it. */
 const FINAL_ROUND_NUDGE =
   "That is not a decision the story can follow. Describe what you do as the leader.";
 
@@ -96,11 +94,6 @@ export function createGameService({
     return toPublicSession(session, rounds);
   }
 
-  /**
-   * The claim matched nothing. Replay of a finished request → its stored result (200);
-   * replay of a rejected decision → the same 422; the id used elsewhere → 409 reused;
-   * otherwise 409 IN_PROGRESS (poll) or STALE (re-read).
-   */
   async function resolveClaimMiss(
     id: string,
     ownerId: string,
@@ -162,7 +155,6 @@ export function createGameService({
     );
   }
 
-  /** Releasing must not mask the original error; an unreleased lock expires anyway. */
   async function releaseQuietly(
     id: string,
     requestId: string,
@@ -180,7 +172,6 @@ export function createGameService({
     }
   }
 
-  /** Save result: written → fresh view; lost (claim taken over or already written) → resolve. */
   async function afterSave(
     saved: boolean,
     id: string,
@@ -202,10 +193,17 @@ export function createGameService({
     async create(input: {
       ownerId: string;
       leaderInput: string;
+      requestId?: string;
       llm: LlmCallOptions;
     }): Promise<PublicSession> {
-      // Wake Neon (scale-to-zero) while the slow facts call runs.
-      const warm = warmDb?.().catch(() => undefined);
+      const { requestId } = input;
+      if (requestId) {
+        const existing = await withDbRetry("session_replay", () =>
+          repo.getWithRounds(requestId, input.ownerId),
+        );
+        if (existing) return toPublicSession(existing.session, existing.rounds);
+      }
+      const warm = requestId ? undefined : warmDb?.().catch(() => undefined);
       const result = await generateStructured(
         factsChain,
         {
@@ -213,7 +211,7 @@ export function createGameService({
           schema: turningPointsResultSchema,
           system: TURNING_POINTS_SYSTEM,
           prompt: turningPointsPrompt(input.leaderInput),
-          temperature: 0, // facts: as deterministic as the provider allows
+          temperature: 0,
           maxOutputTokens: 2_500,
           abortSignal: input.llm.abortSignal,
         },
@@ -233,7 +231,7 @@ export function createGameService({
       }
       await warm;
       const sessionInput = {
-        id: randomUUID(), // app-generated: the retried insert is idempotent
+        id: requestId ?? randomUUID(),
         ownerId: input.ownerId,
         leaderInput: input.leaderInput,
         leaderName: selection.leaderName,
@@ -256,7 +254,6 @@ export function createGameService({
       const claimed = await claim(id, ownerId, requestId, "choose", 0);
       if (!claimed) return resolveClaimMiss(id, ownerId, requestId, "choose");
 
-      // From here on any failure releases the claim (a no-op once the save committed).
       try {
         const chosenIndex = claimed.turningPoints.findIndex(
           (p) => p.id === input.turningPointId,
@@ -311,7 +308,7 @@ export function createGameService({
     }): Promise<PublicSession> {
       const { id, ownerId, requestId, expectedRound } = input;
       const decision = sanitizeDecision(input.decision);
-      if (decision.length < 3) {
+      if (decision.length < MIN_DECISION_LENGTH) {
         throw new ApiError(400, "INVALID_INPUT", "Describe your decision.");
       }
 
@@ -357,7 +354,6 @@ export function createGameService({
         };
         const final = isFinalRound(expectedRound, claimed.maxRounds);
 
-        // The server, not the model, decides where the story ends.
         const result = final
           ? await generateStructured(
               storyChain,
@@ -391,7 +387,6 @@ export function createGameService({
           const nudge = final
             ? FINAL_ROUND_NUDGE
             : (result.data.nudge ?? FINAL_ROUND_NUDGE);
-          // Remembered, so a replay of this request returns the same 422 without an LLM call.
           await releaseQuietly(id, requestId, "awaiting_decision", nudge);
           throw rejected(nudge);
         }
