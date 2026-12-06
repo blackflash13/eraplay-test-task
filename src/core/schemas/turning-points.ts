@@ -57,10 +57,12 @@ export function selectTurningPoints(
   if (usable.length < 2 || !result.canonicalName) {
     return { kind: "refused", reason: "insufficient", candidates };
   }
+  // Take the model's first 3 (its own ranking), then order chronologically: sorting first
+  // would drop the most recent – often the best-known – events.
   // Server-assigned ids: the model's ids may repeat, and `choose` looks points up by id.
-  const points = [...usable]
-    .sort((a, b) => a.year - b.year)
+  const points = usable
     .slice(0, 3)
+    .sort((a, b) => a.year - b.year)
     .map((p, i) => ({ ...p, id: `tp${i + 1}` }));
   return { kind: "ok", leaderName: result.canonicalName, points };
 }
