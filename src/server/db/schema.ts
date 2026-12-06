@@ -11,6 +11,8 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { Ending, Scenario, StoredConsequence } from "@/core/schemas/story";
+import type { TurningPoint } from "@/core/schemas/turning-points";
 
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -35,13 +37,17 @@ export const sessions = pgTable(
     leaderName: text("leader_name").notNull(),
     status: sessionStatus("status").notNull().default("choosing"),
     // 2–3 turning points, including the hidden "what actually happened".
-    turningPoints: jsonb("turning_points").notNull(),
+    turningPoints: jsonb("turning_points").$type<TurningPoint[]>().notNull(),
     chosenIndex: integer("chosen_index"),
     currentRound: integer("current_round").notNull().default(0),
     maxRounds: integer("max_rounds").notNull().default(3),
-    ending: jsonb("ending"),
+    ending: jsonb("ending").$type<Ending>(),
     pendingRequestId: uuid("pending_request_id"),
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    // Last rejected decision (422): a replay with the same request id returns the stored
+    // nudge instead of calling the LLM again.
+    rejectedRequestId: uuid("rejected_request_id"),
+    rejectedNudge: text("rejected_nudge"),
     createdAt: createdAt(),
     // Raw-SQL updates (session claim) must set updated_at = now() themselves.
     updatedAt: timestamp("updated_at", { withTimezone: true })
@@ -62,9 +68,9 @@ export const rounds = pgTable(
       .notNull()
       .references(() => sessions.id, { onDelete: "cascade" }),
     idx: integer("idx").notNull(),
-    scenario: jsonb("scenario").notNull(),
+    scenario: jsonb("scenario").$type<Scenario>().notNull(),
     decision: text("decision"),
-    consequence: jsonb("consequence"),
+    consequence: jsonb("consequence").$type<StoredConsequence>(),
     // Request that created this round (choose, or the previous round's decide).
     requestId: uuid("request_id").notNull(),
     // Request that decided this round; replays return the stored consequence.
@@ -86,7 +92,7 @@ export const leaderCache = pgTable(
   {
     normalizedName: text("normalized_name").notNull(),
     promptVersion: text("prompt_version").notNull(),
-    payload: jsonb("payload").notNull(),
+    payload: jsonb("payload").$type<unknown>().notNull(),
     model: text("model").notNull(),
     createdAt: createdAt(),
   },

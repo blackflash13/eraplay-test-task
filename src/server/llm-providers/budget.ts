@@ -6,7 +6,8 @@ const WRITE_RESERVE_MS = 6_000;
 
 /**
  * LLM budget derived from the real function deadline (Vercel `getDeadline`) instead of a
- * fixed number, so time spent before the LLM call (cold start, Neon resume, claim) counts.
+ * fixed number. Call it right before the LLM call (the service gets it as a factory), so time
+ * spent first (cold start, Neon resume, claim, load) counts.
  * Off Vercel it falls back to `requestStart + maxDurationMs`.
  */
 export function requestBudget(

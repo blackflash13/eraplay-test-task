@@ -1,0 +1,68 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0402d49f-5c4e-4ce1-b6cf-02b8c5401fc2",
+  "prevIds": ["a9ace4ab-41ec-4b63-8851-9056c8579707"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "sessions",
+        "rejected_request_id"
+      ],
+      "writes": [
+        "s|col|public.sessions.rejected_request_id",
+        "n|col|public.sessions.rejected_request_id",
+        "e|col|public.sessions.rejected_request_id"
+      ],
+      "reads": ["n|tbl|public.sessions", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "sessions", "rejected_nudge"],
+      "writes": [
+        "s|col|public.sessions.rejected_nudge",
+        "n|col|public.sessions.rejected_nudge",
+        "e|col|public.sessions.rejected_nudge"
+      ],
+      "reads": ["n|tbl|public.sessions", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sessions",
+        "name": "rejected_request_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sessions",
+        "name": "rejected_nudge",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

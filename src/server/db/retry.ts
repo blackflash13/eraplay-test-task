@@ -1,8 +1,11 @@
 /**
  * One retry for *connection-level* DB failures: a socket that died while the Fluid
  * instance was frozen, Neon closing idle connections or resuming from scale-to-zero,
- * or a connect timeout. These fail before the statement runs, so a retry is safe.
- * Query timeouts and SQL errors are not retried: the statement may already have run.
+ * or a connect timeout. Most fail before the statement runs, but a reset can also arrive
+ * after a commit – so only wrap operations that are safe to repeat (reads, conditional
+ * writes guarded by our own request id). `fn` gets the attempt number (0, 1) so a
+ * retried claim can recognise its own committed claim. Query timeouts and SQL errors
+ * are not retried.
  */
 const TRANSIENT_CODES = new Set([
   "ECONNRESET",
@@ -60,17 +63,17 @@ export function describeDbError(error: unknown): {
 
 export async function withDbRetry<T>(
   label: string,
-  fn: () => Promise<T>,
+  fn: (attempt: number) => Promise<T>,
   delayMs = RETRY_DELAY_MS,
 ): Promise<T> {
   try {
-    return await fn();
+    return await fn(0);
   } catch (error) {
     if (!isTransientDbError(error)) throw error;
     console.warn(
       JSON.stringify({ evt: "db_retry", label, ...describeDbError(error) }),
     );
     await new Promise((resolve) => setTimeout(resolve, delayMs));
-    return fn();
+    return fn(1);
   }
 }

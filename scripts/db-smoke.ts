@@ -5,9 +5,19 @@
  */
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
+import type { Scenario } from "@/core/schemas/story";
 import { getDb } from "@/server/db/client";
 import { rounds, sessions } from "@/server/db/schema";
 import { createSessionRepository } from "@/server/repositories/sessions";
+
+const fixtureScenario: Scenario = {
+  title: "Smoke",
+  setting: "Test",
+  narrative: "x".repeat(100),
+  stakeholders: ["Board"],
+  pressure: "None",
+  suggestedOptions: ["A", "B", "C"],
+};
 
 const db = getDb();
 const repo = createSessionRepository(db);
@@ -19,6 +29,7 @@ const check = (label: string, ok: boolean) => {
 
 try {
   const session = await repo.create({
+    id: randomUUID(),
     ownerId: owner,
     leaderInput: "tim cook",
     leaderName: "Tim Cook",
@@ -33,13 +44,13 @@ try {
     {
       sessionId: session.id,
       idx: 1,
-      scenario: { n: 1 },
+      scenario: fixtureScenario,
       requestId: randomUUID(),
     },
     {
       sessionId: session.id,
       idx: 0,
-      scenario: { n: 0 },
+      scenario: fixtureScenario,
       requestId: randomUUID(),
     },
   ]);
@@ -54,6 +65,7 @@ try {
   );
 
   const empty = await repo.create({
+    id: randomUUID(),
     ownerId: owner,
     leaderInput: "x",
     leaderName: "X",
@@ -75,7 +87,7 @@ try {
     .values({
       sessionId: session.id,
       idx: 1,
-      scenario: {},
+      scenario: fixtureScenario,
       requestId: randomUUID(),
     })
     .then(() => "inserted")

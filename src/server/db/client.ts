@@ -13,7 +13,8 @@ function createDb(connectionString: string) {
   const pool = new Pool({
     connectionString,
     max: 3,
-    idleTimeoutMillis: 5_000,
+    // Longer than a typical LLM call, so the write after it can reuse the connection.
+    idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 5_000,
     query_timeout: 8_000,
     keepAlive: true,
