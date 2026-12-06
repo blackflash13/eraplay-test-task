@@ -94,3 +94,8 @@ export type ConsequenceWithNextScenario = z.infer<
   typeof consequenceWithNextScenarioSchema
 >;
 export type FinalConsequence = z.infer<typeof finalConsequenceSchema>;
+
+export type Metrics = z.infer<typeof metricsSchema>;
+export type Ending = NonNullable<FinalConsequence["ending"]>;
+/** What is stored per decided round (the continuation lives in the next round / ending). */
+export type StoredConsequence = { outcome: string; metrics: Metrics };
