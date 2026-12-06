@@ -161,3 +161,12 @@ Method: the same prompt (`tp-v1`) and the same leaders, run on each model. Each 
 - **Groq answered in 1.6 s**, 41.6 s in total.
 
 Before these fixes this request would have ended in a 503. After them, `pnpm check` is green with **50 tests** (was 43).
+
+## 6. Production environment
+
+| Check | Result |
+|---|---|
+| Neon migration (direct URL) | applied |
+| `db:smoke` against Neon (pooled URL) | 6/6 ✓, test rows cleaned up |
+| Prod `/api/health` after setting the Vercel env | 200: `db.ok` in **610 ms** on a cold first request; facts and story chains configured; `missingKeys: []` |
+| `pg` warning: `sslmode=require` is treated as `verify-full` today (safe), but will get libpq's weaker meaning later | 📌 Use `sslmode=verify-full` explicitly in the URLs |

@@ -113,3 +113,4 @@ Raw log for the README "How AI was used" section. Times are relative to the 4-ho
 - **Stopped for the day at 20:46.** Timer at ~0:55 net (19:32 start, 13 min pause). Next: iteration 3 (game API, quota/CSRF protection) after Neon + Vercel env are set.
 - 20:48: re-review of the fix diff started in the background, off the timer (the human asked not to count it).
 - Re-review done: 2 high, 1 medium, 4 low (VERIFICATION.md §5, "Re-review"). Fixes pending, at the start of the next session.
+- 06.12, off the timer: Neon set up (us-east-1, matching Vercel iad1). Migration applied and `db:smoke` 6/6 on Neon. Vercel env set; prod `/api/health` 200: db ok **610 ms** (first request, includes Neon resume and connect), both LLM chains configured, no missing keys.
