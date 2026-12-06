@@ -262,6 +262,17 @@ describe("generateStructured", () => {
     expect(primary.calls()).toBe(1);
   });
 
+  it("honours a per-link timeout: a hanging fast provider fails over quickly", async () => {
+    const primary = { ...link("a", "hang"), attemptTimeoutMs: 50 };
+    const fallback = link("b", '{"title":"Apple","year":2011}');
+    const started = performance.now();
+    const result = await generateStructured([primary, fallback], req, {
+      log: silent,
+    });
+    expect(result.link).toBe("b");
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
   it("repairs on the last link when there is time (no reserve needed)", async () => {
     const primary = link("a", rateLimited);
     const last = link("b", "not json", '{"title":"Apple","year":2011}');

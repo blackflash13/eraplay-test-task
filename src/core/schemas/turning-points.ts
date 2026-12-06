@@ -7,7 +7,8 @@ import { z } from "zod";
  */
 export const turningPointSchema = z.object({
   id: z.string().min(1).max(40),
-  year: z.number().int().min(1850).max(2100),
+  // A turning point is in the past: anything after the current year is a hallucination.
+  year: z.number().int().min(1850).max(new Date().getUTCFullYear()),
   title: z.string().min(3).max(120),
   context: z.string().min(10).max(700),
   stakes: z.string().min(5).max(350),
@@ -19,7 +20,9 @@ export const turningPointsResultSchema = z.object({
   status: z.enum(["ok", "unknown", "not_business_leader", "ambiguous"]),
   canonicalName: z.string().max(120).nullable(),
   candidates: z.array(z.string().max(120)).max(5).nullable(),
-  points: z.array(turningPointSchema).max(3),
+  // Tolerant: the prompt asks for exactly 3, but a 4th or 5th point must not cost a repair
+  // call (4–28 s on Gemini); selectTurningPoints keeps the best 3.
+  points: z.array(turningPointSchema).max(5),
 });
 
 export type TurningPoint = z.infer<typeof turningPointSchema>;

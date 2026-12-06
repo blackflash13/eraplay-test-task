@@ -115,3 +115,30 @@ describe("prompt input sanitizing", () => {
     expect(prompt.match(/<\/leader_name>/g)).toHaveLength(1);
   });
 });
+
+describe("tolerant structure limits (no repair call for an off-by-one)", () => {
+  it("accepts 2–4 suggested options, rejects 1", () => {
+    const base = {
+      decisionAccepted: true,
+      nudge: null,
+      outcome,
+      metrics,
+    };
+    const withOptions = (n: number) => ({
+      ...base,
+      nextScenario: {
+        ...scenario,
+        suggestedOptions: Array.from({ length: n }, (_, i) => `Option ${i}`),
+      },
+    });
+    expect(
+      consequenceWithNextScenarioSchema.safeParse(withOptions(2)).success,
+    ).toBe(true);
+    expect(
+      consequenceWithNextScenarioSchema.safeParse(withOptions(4)).success,
+    ).toBe(true);
+    expect(
+      consequenceWithNextScenarioSchema.safeParse(withOptions(1)).success,
+    ).toBe(false);
+  });
+});

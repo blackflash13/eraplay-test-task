@@ -113,3 +113,24 @@ describe("normalizeLeaderName", () => {
     expect(normalizeLeaderName("TIM COOK")).toBe("tim cook");
   });
 });
+
+describe("turning points schema limits", () => {
+  it("rejects a year in the future (hallucination), accepts the current year", () => {
+    const thisYear = new Date().getUTCFullYear();
+    const parse = (year: number) =>
+      turningPointsResultSchema.safeParse(ok([point({ year })])).success;
+    expect(parse(thisYear)).toBe(true);
+    expect(parse(thisYear + 1)).toBe(false);
+  });
+
+  it("accepts up to 5 points without a repair; selection keeps 3 sorted by year", () => {
+    const five = [2016, 1998, 2011, 2005, 2020].map((year) =>
+      point({ year, confidence: "high" }),
+    );
+    expect(turningPointsResultSchema.safeParse(ok(five)).success).toBe(true);
+    const result = selectTurningPoints(ok(five));
+    expect(result.kind === "ok" && result.points.map((p) => p.year)).toEqual([
+      1998, 2005, 2011,
+    ]);
+  });
+});

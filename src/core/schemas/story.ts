@@ -7,7 +7,8 @@ export const scenarioSchema = z.object({
   narrative: z.string().min(100).max(2_000),
   stakeholders: z.array(z.string().min(2).max(120)).min(1).max(5),
   pressure: z.string().min(5).max(400),
-  suggestedOptions: z.array(z.string().min(3).max(200)).length(3),
+  // Prompt asks for 3; 2–4 is accepted so an off-by-one does not cost a repair call.
+  suggestedOptions: z.array(z.string().min(3).max(200)).min(2).max(4),
 });
 
 export const metricsSchema = z.object({

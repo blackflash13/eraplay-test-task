@@ -8,6 +8,8 @@ import type { Env } from "@/env";
 
 export type LlmPurpose = "facts" | "story";
 
+const GROQ_ATTEMPT_TIMEOUT_MS = 10_000;
+
 /**
  * Builds the ordered provider chain for a purpose from LLM_CHAIN_FACTS / LLM_CHAIN_STORY
  * ("google:model,groq:model"). Links without an API key are skipped, so a missing key
@@ -43,6 +45,8 @@ export function buildLlmChain(env: Env, purpose: LlmPurpose): LlmLink[] {
       links.push({
         id: `groq:${modelId}`,
         model: groq(modelId),
+        // Groq answers in ~1–2 s (measured); a hang should fail over in seconds, not 37 s.
+        attemptTimeoutMs: GROQ_ATTEMPT_TIMEOUT_MS,
         providerOptions: {
           groq: {
             structuredOutputs: true,

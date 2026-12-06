@@ -60,7 +60,7 @@ Method: the same prompt (`tp-v1`) and the same leaders, run on each model. Each 
 
 **Decisions**
 
-- ✅ Per-attempt timeout raised from 18 to 40 s, total budget 55 s, so it stays under `maxDuration` 60 s and the 90 s session lock.
+- ✅ Per-attempt timeout raised from 18 to 40 s, total budget 55 s (later lowered to 45 s plus a deadline-derived budget, see §5), so it stays under `maxDuration` 60 s and the 90 s session lock.
 - ✅ A `503` moves to the next link in about 1 s.
 - 🔀 A second vendor (Groq) is now in both chains, because Google alone was a single point of failure for the demo.
 - ❌ Mistral was rejected: its free plan has no API access (HTTP 402).
@@ -72,8 +72,8 @@ Method: the same prompt (`tp-v1`) and the same leaders, run on each model. Each 
 - Failure path: SDK parse → lenient parser (strips the fence, takes the balanced JSON block) → **one** repair call with the Zod errors → next provider → `503 retryable`.
 - Optional fields are expressed as `nullable` instead of `optional`, because Groq strict JSON Schema requires every key.
 - Zod length limits are about twice the prompt's length targets. A slightly long answer still passes, and a runaway one does not.
-- Years are integers within 1850–2100, so an impossible date is rejected.
-- Tests: 29 offline tests with a mock model cover success, fenced JSON, repair, fallback after a failed repair, 429, timeout, all providers failing, budget exhausted, and an empty chain.
+- Years are integers from 1850 to the **current year**, so a future date (a hallucination) is rejected. This does not catch a plausible wrong year; that is what §1 is about.
+- Tests: offline, with a mock model (29 at first, 50 after the review fixes), cover success, fenced JSON, repair, fallback after a failed repair, 429, timeout, all providers failing, budget exhausted, and an empty chain.
 
 ## 4. Build and CI
 
@@ -164,9 +164,26 @@ Before these fixes this request would have ended in a 503. After them, `pnpm che
 
 ## 6. Production environment
 
-| Check | Result |
-|---|---|
-| Neon migration (direct URL) | applied |
-| `db:smoke` against Neon (pooled URL) | 6/6 ✓, test rows cleaned up |
-| Prod `/api/health` after setting the Vercel env | 200: `db.ok` in **610 ms** on a cold first request; facts and story chains configured; `missingKeys: []` |
-| `pg` warning: `sslmode=require` is treated as `verify-full` today (safe), but will get libpq's weaker meaning later | 📌 Use `sslmode=verify-full` explicitly in the URLs |
+| Check                                                                                                               | Result                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Neon migration (direct URL)                                                                                         | applied                                                                                                  |
+| `db:smoke` against Neon (pooled URL)                                                                                | 6/6 ✓, test rows cleaned up                                                                              |
+| Prod `/api/health` after setting the Vercel env                                                                     | 200: `db.ok` in **610 ms** on a cold first request; facts and story chains configured; `missingKeys: []` |
+| `pg` warning: `sslmode=require` is treated as `verify-full` today (safe), but will get libpq's weaker meaning later | 📌 Use `sslmode=verify-full` explicitly in the URLs                                                      |
+
+## 7. External review of the state at commit a9f2eb6 (off the timer)
+
+| #   | Finding                                                                                                                              | Outcome                                                                                                                                                                                                  |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Groq is first in the story chain (~2 s), but if it hung, the shared 40 s attempt timeout kept the player waiting up to ~37 s         | ✅ **Per-link** timeout: Groq links 10 s, Gemini keeps 40 s. It is per link rather than per purpose, because Gemini is also a fallback in the story chain. Test: a hanging fast link fails over in < 1 s |
+| 2   | If Gemini is down, the facts come from Groq 120b, which confuses years (§1), and the cache has no TTL, so they would be kept forever | 📌 Iteration 5: write to `leader_cache` only when `model` is `google:*`; serve Groq facts uncached                                                                                                       |
+| 3   | `points.max(3)` made a 4th point from Gemini cost a repair call (4–28 s)                                                             | ✅ `max(5)`; `selectTurningPoints` already keeps the best 3; test                                                                                                                                        |
+| 4   | `suggestedOptions` had to be exactly 3, so 2 or 4 cost a repair                                                                      | ✅ `min(2).max(4)`; test                                                                                                                                                                                 |
+| 5   | jsonb columns lack `.$type<…>()`, so iteration 3 would need casts from `unknown`                                                     | 📌 First step of iteration 3                                                                                                                                                                             |
+| 6   | Stale numbers here (55 s, 29 tests); a 1850–2100 year range let 2090 pass                                                            | ✅ Numbers updated; year capped at the current year (future = hallucination); test                                                                                                                       |
+
+Live re-check (06.12, Tim Cook):
+
+- Gemini 3.6 Flash returned **503 after 34 s**; Flash-Lite timed out at 3 s; Groq answered in 1.4 s, 38.4 s in total.
+- The strict JSON Schema with the new limits was accepted.
+- This is exactly item 2: on a bad Gemini day the facts come from Groq. So pre-warming and human review of the demo chips (iteration 5) matter, as does the "only cache Gemini facts" rule.

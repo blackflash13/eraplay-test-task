@@ -19,6 +19,8 @@ export type LlmLink = {
   id: string;
   model: LanguageModel;
   providerOptions?: ProviderOptions;
+  /** Per-link cap (a fast provider that hangs should fail fast); defaults to the budget's. */
+  attemptTimeoutMs?: number;
 };
 
 export type StructuredRequest<T> = {
@@ -167,7 +169,7 @@ export async function generateStructured<T>(
     // (found in re-review: every fallback after a slow link failed as PROVIDER_ERROR).
     const timeout = Math.floor(
       Math.min(
-        budget.attemptTimeoutMs,
+        link.attemptTimeoutMs ?? budget.attemptTimeoutMs,
         Math.max(MIN_ATTEMPT_MS, remaining - reserveMs),
         remaining,
       ),

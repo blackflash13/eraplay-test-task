@@ -114,3 +114,4 @@ Raw log for the README "How AI was used" section. Times are relative to the 4-ho
 - 20:48: re-review of the fix diff started in the background, off the timer (the human asked not to count it).
 - Re-review done: 2 high, 1 medium, 4 low (VERIFICATION.md §5, "Re-review"). Fixes pending, at the start of the next session.
 - 06.12, off the timer: Neon set up (us-east-1, matching Vercel iad1). Migration applied and `db:smoke` 6/6 on Neon. Vercel env set; prod `/api/health` 200: db ok **610 ms** (first request, includes Neon resume and connect), both LLM chains configured, no missing keys.
+- 06.12, off the timer: external review of a9f2eb6 → 4 items fixed (per-link Groq timeout 10 s, tolerant points/options limits, year ≤ current year, stale doc numbers); 2 deferred (cache only Gemini facts → iteration 5; jsonb `$type` → start of iteration 3). 54 tests.
