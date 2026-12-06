@@ -30,6 +30,7 @@ Node 26 LTS · pnpm 12 · Next.js 16.5 (App Router, route handlers, Cache Compon
 - LLM output: never trust raw JSON; Zod → one repair → next provider → 503 retryable.
 - Idempotency: mutating game endpoints take a client `requestId`; a replay returns the stored result without a new LLM call.
 - Session claim: one conditional UPDATE on `current_round` + expected status (or an expired `locked_until`), storing `pending_request_id`; no `version` column and no `failed` status. On a caught LLM error, restore the previous status and return 503 retryable.
+- DB calls that are safe to repeat (reads, the conditional claim) go through `withDbRetry`: one retry on connection-level errors only (dead socket after a frozen instance or Neon idle close).
 - Tests are offline (LLM faked); `tests/**/*.test.ts`. Run `pnpm check` (biome + tsc + vitest) before handing over.
 - Record every check with evidence in `VERIFICATION.md` (what was checked → finding → fix/decision): LLM fact errors (e.g. wrong years), validation, review findings, CI failures.
 - Log significant AI-process steps in `NOTES.md` (what the agent generated, what review caught, what was rejected, time).

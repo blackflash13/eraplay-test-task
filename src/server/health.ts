@@ -1,4 +1,5 @@
 import { pingDb } from "@/server/db/client";
+import { describeDbError } from "@/server/db/retry";
 
 export type DbStatus =
   | { status: "ok"; ms: number }
@@ -18,7 +19,7 @@ async function ping(): Promise<DbStatus> {
     return { status: "ok", ms: await pingDb() };
   } catch (error) {
     console.error(
-      JSON.stringify({ evt: "health_db_error", name: (error as Error).name }),
+      JSON.stringify({ evt: "health_db_error", ...describeDbError(error) }),
     );
     return { status: "error" };
   }

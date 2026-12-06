@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { getEnv } from "@/env";
+import { describeDbError, withDbRetry } from "./retry";
 
 function createDb(connectionString: string) {
   // A few connections per Fluid instance (concurrent requests share it); Neon's PgBouncer
@@ -18,8 +19,9 @@ function createDb(connectionString: string) {
     keepAlive: true,
   });
   pool.on("error", (error) => {
+    // Idle client died (frozen instance, Neon closed it); the pool drops it.
     console.error(
-      JSON.stringify({ evt: "db_pool_error", message: error.message }),
+      JSON.stringify({ evt: "db_pool_error", ...describeDbError(error) }),
     );
   });
   // Releases idle clients before a Fluid Compute instance is suspended (no-op off Vercel).
@@ -43,6 +45,6 @@ export function getDb(): Db {
 
 export async function pingDb(): Promise<number> {
   const started = performance.now();
-  await getDb().execute(sql`select 1`);
+  await withDbRetry("ping", () => getDb().execute(sql`select 1`));
   return Math.round(performance.now() - started);
 }
