@@ -18,7 +18,9 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "try:llm": "node --env-file-if-exists=.env.local --import tsx scripts/try-llm.ts",
-    "db:smoke": "node --env-file-if-exists=.env.local --import tsx scripts/db-smoke.ts"
+    "db:smoke": "node --env-file-if-exists=.env.local --import tsx scripts/db-smoke.ts",
+    "smoke": "node --import tsx scripts/smoke.ts",
+    "test:db": "TEST_DATABASE_URL=postgres://app:app@127.0.0.1:5434/turning_points vitest run tests/game-service.test.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.130",
