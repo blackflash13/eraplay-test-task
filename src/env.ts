@@ -20,6 +20,7 @@ export const envSchema = z.object({
     .default(
       "groq:openai/gpt-oss-120b,google:gemini-3.5-flash-lite,google:gemini-3.6-flash",
     ),
+  LLM_DAILY_LIMIT: z.coerce.number().int().min(1).default(400),
   GEMINI_THINKING_LEVEL: z
     .enum(["minimal", "low", "medium", "high"])
     .default("minimal"),

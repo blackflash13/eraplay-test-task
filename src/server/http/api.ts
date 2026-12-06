@@ -17,8 +17,12 @@ export class ApiError extends Error {
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
-export function json(body: unknown, status = 200): Response {
-  return Response.json(body, { status, headers: NO_STORE });
+export function json(
+  body: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+): Response {
+  return Response.json(body, { status, headers: { ...NO_STORE, ...headers } });
 }
 
 function errorBody(error: ApiError) {
@@ -33,7 +37,16 @@ function errorBody(error: ApiError) {
 }
 
 export function toErrorResponse(error: unknown): Response {
-  if (error instanceof ApiError) return json(errorBody(error), error.status);
+  if (error instanceof ApiError) {
+    const retryAfter = error.details.retryAfterSeconds;
+    return json(
+      errorBody(error),
+      error.status,
+      typeof retryAfter === "number"
+        ? { "Retry-After": String(retryAfter) }
+        : {},
+    );
+  }
   if (error instanceof LlmUnavailableError) {
     const apiError =
       error.code === "CONTENT_FILTERED"

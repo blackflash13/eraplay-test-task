@@ -29,7 +29,11 @@ export function toFailure(error: unknown): ApiFailure {
   return new ApiFailure(0, "UNEXPECTED", "Something went wrong.", true);
 }
 
-async function request<T>(path: string, body?: unknown): Promise<T> {
+async function request<T>(
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
@@ -38,6 +42,7 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
         body === undefined ? undefined : { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",
+      signal,
     });
   } catch {
     throw new ApiFailure(
@@ -66,11 +71,12 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
 const sessionPath = (id: string) => `/api/sessions/${encodeURIComponent(id)}`;
 
 export const api = {
-  create: (leaderName: string, requestId: string) =>
-    request<{ session: PublicSession }>("/api/sessions", {
-      leaderName,
-      requestId,
-    }),
+  create: (leaderName: string, requestId: string, signal?: AbortSignal) =>
+    request<{ session: PublicSession }>(
+      "/api/sessions",
+      { leaderName, requestId },
+      signal,
+    ),
   list: () => request<{ sessions: SessionSummary[] }>("/api/sessions"),
   get: (id: string) => request<{ session: PublicSession }>(sessionPath(id)),
   choose: (id: string, turningPointId: string, requestId: string) =>
@@ -103,6 +109,7 @@ export function newRequestId(): string {
 }
 
 export function describeFailure(failure: ApiFailure): string {
+  if (failure.code === "DAILY_LIMIT") return failure.message;
   if (failure.status === 429) {
     return `Too many requests. Try again in ${failure.retryAfterSeconds ?? 60} s.`;
   }
