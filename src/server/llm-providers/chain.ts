@@ -8,7 +8,7 @@ import type { Env } from "@/env";
 
 export type LlmPurpose = "facts" | "story";
 
-const GROQ_ATTEMPT_TIMEOUT_MS = 10_000;
+const FAILOVER_ATTEMPT_TIMEOUT_MS = 10_000;
 
 export function buildLlmChain(env: Env, purpose: LlmPurpose): LlmLink[] {
   const spec = purpose === "facts" ? env.LLM_CHAIN_FACTS : env.LLM_CHAIN_STORY;
@@ -40,7 +40,6 @@ export function buildLlmChain(env: Env, purpose: LlmPurpose): LlmLink[] {
       links.push({
         id: `groq:${modelId}`,
         model: groq(modelId),
-        attemptTimeoutMs: GROQ_ATTEMPT_TIMEOUT_MS,
         providerOptions: {
           groq: {
             structuredOutputs: true,
@@ -59,7 +58,11 @@ export function buildLlmChain(env: Env, purpose: LlmPurpose): LlmLink[] {
       );
     }
   }
-  return links;
+  return links.map((link, index) =>
+    index < links.length - 1 || link.id.startsWith("groq:")
+      ? { ...link, attemptTimeoutMs: FAILOVER_ATTEMPT_TIMEOUT_MS }
+      : link,
+  );
 }
 
 export function describeLlmChain(env: Env): {
