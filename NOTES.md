@@ -144,3 +144,11 @@ Raw log for the README "How AI was used" section. Times are relative to the 4-ho
 - The agent built the UI: a client API layer, start screen with 4 examples and "Your stories", turning-point cards, the scene with suggested options and a counter, consequence and running metrics, the ending with "What really happened", `/s/[id]` resume, waiting and error states, and the `requestId` reuse rule from PLAN §15.
 - The agent played full games in a real browser (Chrome extension): a reload mid-game, a gibberish rejection, the session list. It found off-screen waiting indicators and a double-submit gap, and fixed both. One more wrong year from the model was logged (San Bernardino: 2015 instead of 2016).
 - Reviews: no security findings. The performance review caught a paid retry loop on create, fixed by making create idempotent. The code review caught out-of-order polls and a dead "Check again". All fixed; details in VERIFICATION.md.
+
+## Iteration 5: latency, cache, daily budget (06.12, from ~20:50)
+
+- The agent diagnosed the 15–30 s create from dev logs: `gemini-3.6-flash` hangs until its 30–37 s timeout. Fix: a 10 s attempt timeout on any link that has a fallback.
+- Added the leader cache (Gemini answers only), a global daily LLM-step counter with 429 + `Retry-After`, friendlier refusals and a warm-up script. Human review of the 4 examples found two questionable points: Cook "2001", Nooyi "2018 SodaStream".
+- Reviews: the security and code reviewers both caught **cache poisoning** through the model's canonical name. Fixed by caching under the typed key only. Also fixed an invalid-row miss loop, silent cache errors, and sequential I/O on create.
+- At the user's request, split every file over 300 lines into modules. The split exposed a cleanup race between parallel DB test files.
+- Timer paused at 21:01 on 06.12 (total about 2:09 of 4:00). Iteration 5 is handed over: checklist and commits given; the user commits.
