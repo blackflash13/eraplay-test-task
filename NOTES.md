@@ -115,3 +115,22 @@ Raw log for the README "How AI was used" section. Times are relative to the 4-ho
 - Re-review done: 2 high, 1 medium, 4 low (VERIFICATION.md §5, "Re-review"). Fixes pending, at the start of the next session.
 - 06.12, off the timer: Neon set up (us-east-1, matching Vercel iad1). Migration applied and `db:smoke` 6/6 on Neon. Vercel env set; prod `/api/health` 200: db ok **610 ms** (first request, includes Neon resume and connect), both LLM chains configured, no missing keys.
 - 06.12, off the timer: external review of a9f2eb6 → 4 items fixed (per-link Groq timeout 10 s, tolerant points/options limits, year ≤ current year, stale doc numbers); 2 deferred (cache only Gemini facts → iteration 5; jsonb `$type` → start of iteration 3). 54 tests.
+
+## Iteration 3 – game API (timer resumed 19:47; ~0:55 used before)
+
+- Built the game API:
+  - session state machine (pure) and a spoiler-free public DTO;
+  - claim / release / held-claim transactional writes;
+  - replay → stored result;
+  - routes for create / list / get / choose / decide with `maxDuration` 60, a budget derived from the request deadline, and `request.signal` → `abortSignal`;
+  - anon cookie issued in the route handler; error format; 415 / 413 / 400 / 404 on bad input.
+- First smoke run caught a **prompt bug**: a legitimate but unexpected move ("close our own factories, outsource to Asia") was rejected as off-topic (422). The rule was rewritten: accept any plausible leader decision and let the consequence show its cost; reject only non-decisions, abuse or rule changes.
+- After the fix: smoke 15/15 locally on real LLMs. Create 3.6 s, each step 1.4–1.9 s, gibberish 422 without spending the round, replay 19 ms with no LLM call, another owner 404. Tests: 65.
+- Three reviews (code, perf, security) launched in parallel.
+- Reviews of iteration 3: no critical findings. Fixed the high finding and all medium ones (stuck lock on a failing choose save, reused requestId → paid 500 loop, rejected decisions not remembered, expired lock shown as generating, budget not counting DB time, no retry on writes after the LLM). Details in VERIFICATION.md. Added 9 Postgres integration tests (also in CI) and a migration (`rejected_request_id`, `rejected_nudge`).
+- External review after iteration 3:
+  - the Neon migration must run before the push;
+  - the UI `requestId` rule (new id when the text changes or after a 422);
+  - the global daily counter is never-cut, required before sharing.
+
+  All recorded in PLAN §15.
