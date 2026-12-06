@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   MAX_LEADER_INPUT_LENGTH,
   MIN_LEADER_INPUT_LENGTH,
@@ -27,6 +33,23 @@ export function StartScreen() {
   const [failure, setFailure] = useState<ApiFailure | null>(null);
   const lastAttempt = useRef<Attempt | null>(null);
   const inFlight = useRef(false);
+  const controller = useRef<AbortController | null>(null);
+
+  useLayoutEffect(
+    () => () => {
+      controller.current?.abort();
+      controller.current = null;
+      inFlight.current = false;
+      setPending(null);
+      setFailure(null);
+      setName("");
+    },
+    [],
+  );
+
+  function cancel() {
+    controller.current?.abort();
+  }
 
   async function start(leader: string) {
     const value = leader.trim();
@@ -38,10 +61,18 @@ export function StartScreen() {
     setName(value);
     setPending(value);
     setFailure(null);
+    const abort = new AbortController();
+    controller.current = abort;
     try {
-      const { session } = await api.create(value, requestId);
+      const { session } = await api.create(value, requestId, abort.signal);
       router.push(`/s/${session.id}`);
     } catch (error) {
+      if (abort.signal.aborted) {
+        attempt.reusable = true;
+        setPending(null);
+        inFlight.current = false;
+        return;
+      }
       const failure = toFailure(error);
       attempt.reusable = isReusableFailure(failure);
       setFailure(failure);
@@ -117,7 +148,16 @@ export function StartScreen() {
         </div>
 
         {pending ? (
-          <Waiting label={`Researching ${pending}'s career…`} />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Waiting label={`Researching ${pending}'s career…`} />
+            <button
+              type="button"
+              onClick={cancel}
+              className="text-sm text-zinc-500 underline underline-offset-4 hover:text-zinc-900 dark:hover:text-zinc-100"
+            >
+              Cancel
+            </button>
+          </div>
         ) : null}
 
         {failure ? (
