@@ -90,7 +90,7 @@ export const curatedExamples: Record<string, TurningPointsResult> = {
         "Winning Quaker Oats and Gatorade",
         "In late 2000 Quaker Oats, owner of Gatorade, is in play. Coca-Cola has just walked away from a deal. PepsiCo's executives, Nooyi among them, have to decide how much to pay and how to sell the deal to shareholders.",
         "A very large all-stock deal and dilution versus owning the leading sports drink.",
-        "PepsiCo agreed in December 2000 to buy Quaker Oats in an all-stock deal of about $13.4 billion, completed in August 2001. Nooyi was central to the negotiations, became CFO in 2001, and Gatorade became one of PepsiCo's biggest brands.",
+        "PepsiCo agreed in December 2000 to buy Quaker Oats in an all-stock deal of about $13.4 billion, completed in August 2001. Nooyi was central to the negotiations, was named president and CFO in 2001, and Gatorade became one of PepsiCo's biggest brands.",
       ),
       point(
         2006,

@@ -10,7 +10,7 @@ Play a business leader at a real turning point of their career.
 
 Stories are saved and resume on reload or via `/s/<id>`.
 
-**Time:** about 3.5 hours of development within the 4-hour timebox, review-and-fix rounds included.
+**Time:** ~2:20 of implementation on the 4-hour timer, about 4 hours including the review-and-fix rounds run outside it, across three sessions (04, 06 and 07.12). The full timer log is in [NOTES.md](NOTES.md).
 
 ## Product thinking
 
@@ -42,7 +42,7 @@ Stories are saved and resume on reload or via `/s/<id>`.
 - **Models chosen by measurement.**
   - Facts: Gemini 3.6 Flash first, because Groq got years wrong.
   - Story: Groq first, because it answers in ~1.5 s.
-  - "What really happened" comes from the stored facts, not from the story model.
+  - The "what really happened" panel shows the stored facts; the story model only writes the comparison with your path.
 - **Leader cache.** Turning points are cached per typed name, and only from the primary facts model. The 4 examples are hand-curated; 10 popular names were fact-checked before caching.
 - **Why so much protection for a demo:** the link is public and runs on free-tier keys, so one script could burn the daily quota or fill the free database.
   - **LLM steps:** 100 per IP per day, 400 overall.
