@@ -363,13 +363,13 @@ No critical or high findings.
 
 ### External review after iteration 6
 
-| #   | Finding                                                                                                | Outcome                                                                                                                         |
-| --- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | 30 steps per IP is ~6 games for a whole office behind one NAT; failed and rejected attempts also count | ✅ Default raised to 100; the global 400 still protects the quota                                                               |
-| 2   | README time did not mention the review fixes done off the timer                                        | ✅ One sentence: ~2:20 on the timer, about 4 hours with the review-and-fix rounds outside it; the full timer log is in NOTES.md |
-| 3   | `IP_HASH_SECRET` was read from `process.env` outside `env.ts`                                          | ✅ Added to `envSchema` (optional, ≥16 chars); routes pass it in                                                                |
-| 4   | No CI badge or screenshot in README                                                                    | Badge ✅. Screenshot: pending (deployed; to be taken in the manual check)                                                       |
-| 5   | Incognito and phone check not recorded                                                                 | Pending: the deploy is live, the manual check is next                                                                           |
+| #   | Finding                                                                                                | Outcome                                                                                                                                           |
+| --- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | 30 steps per IP is ~6 games for a whole office behind one NAT; failed and rejected attempts also count | ✅ Default raised to 100; the global 400 still protects the quota                                                                                 |
+| 2   | README time did not mention the review fixes done off the timer                                        | ✅ One total: about 4:20 (~2:20 on the iteration timer, ~2:00 on reviews and their fixes), with the session table and commit evidence in NOTES.md |
+| 3   | `IP_HASH_SECRET` was read from `process.env` outside `env.ts`                                          | ✅ Added to `envSchema` (optional, ≥16 chars); routes pass it in                                                                                  |
+| 4   | No CI badge or screenshot in README                                                                    | Badge ✅. No screenshot added                                                                                                                     |
+| 5   | Incognito and phone check not recorded                                                                 | A browser test of the live demo was done. No separate phone check                                                                                 |
 
 ### Measurements moved from the README
 

@@ -4,6 +4,17 @@ Evidence of checks and fixes is collected in [VERIFICATION.md](VERIFICATION.md).
 
 Raw log for the README "How AI was used" section. Times are relative to the 4-hour timer.
 
+## Time log
+
+| Session   | Iteration timer | Outside the timer: reviews and their fixes | Evidence                                                                                                   |
+| --------- | --------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| 04.12     | 0:55            | 0:00                                       | timer log below; the re-review agent ran on its own                                                        |
+| 06.12     | 1:14            | 0:40                                       | commits 19:07–19:45, before the timer resumed at 19:47                                                     |
+| 07.12     | 0:10            | 1:21                                       | timer stopped at 15:40; last commit of the submitted version at 17:01 (later commits only update this log) |
+| **Total** | **~2:20**       | **~2:00**                                  | about **4:20**                                                                                             |
+
+> Note (added 07.12): in the raw log below, "off the timer" and "not counted" mean time outside the iteration timer. That time is included in the total above. The planning before the timer was a written plan with agents, with no code.
+
 ## Before the timer (not counted)
 
 - Planning with Claude Code from the plan pack: an architect draft and a performance/reliability review merged into one plan (decisions, data model, API, LLM design, 30 failure modes, 6 iterations, cut list).

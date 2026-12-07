@@ -10,7 +10,18 @@ Play a business leader at a real turning point of their career.
 
 Stories are saved and resume on reload or via `/s/<id>`.
 
-**Time:** ~2:20 of implementation on the 4-hour timer, about 4 hours including the review-and-fix rounds run outside it, across three sessions (04, 06 and 07.12). The full timer log is in [NOTES.md](NOTES.md).
+**Time:** about 4:20 over three sessions (04, 06 and 07.12):
+
+- ~2:20 on the six planned iterations;
+- ~2:00 on review rounds, the fixes they found and production setup (Neon, Vercel).
+
+The session log, with the commits as evidence, is in [NOTES.md](NOTES.md#time-log).
+
+In a strict 4 hours I would have cut:
+
+- the per-IP limits;
+- the curated cache;
+- the third model link.
 
 ## Product thinking
 
@@ -30,7 +41,7 @@ Stories are saved and resume on reload or via `/s/<id>`.
   - historical figures beyond business;
   - more than one language.
 
-  The 4 hours went into a demo that does not break: real facts, resumable sessions, no double charges.
+  The time went into a demo that does not break: real facts, resumable sessions, no double charges.
 
 ## Technical decisions
 
