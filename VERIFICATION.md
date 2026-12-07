@@ -171,7 +171,7 @@ Before these fixes this request would have ended in a 503. After them, `pnpm che
 | Prod `/api/health` after setting the Vercel env                                                                     | 200: `db.ok` in **610 ms** on a cold first request; facts and story chains configured; `missingKeys: []` |
 | `pg` warning: `sslmode=require` is treated as `verify-full` today (safe), but will get libpq's weaker meaning later | 📌 Use `sslmode=verify-full` explicitly in the URLs                                                      |
 
-## 7. External review of the state at commit a9f2eb6 (off the timer)
+## 7. External review of the state at commit 45a03e9 (off the timer)
 
 | #   | Finding                                                                                                                              | Outcome                                                                                                                                                                                                  |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -208,7 +208,7 @@ Live re-check (06.12, Tim Cook):
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Report                                             | The first `/api/health` request after about 3 min idle returned 503 `db: error`; the following requests returned 200. Not reproduced by us before the fix                                                    |
 | Fix                                                | `withDbRetry`: one retry on connection-level errors (dead socket, Neon idle close, connect timeout), never on SQL errors or query timeouts. Logs record error names and codes. 4 tests                       |
-| Re-check on prod with the fix deployed (`3e638b9`) | After **7 min idle**: 200, `db ok` in **607 ms** (cold: instance plus Neon resume), 2.1 s total; the next requests took 0.39 s. If the dead-socket retry fired, the Vercel logs would show a `db_retry` line |
+| Re-check on prod with the fix deployed (`bb22624`) | After **7 min idle**: 200, `db ok` in **607 ms** (cold: instance plus Neon resume), 2.1 s total; the next requests took 0.39 s. If the dead-socket retry fired, the Vercel logs would show a `db_retry` line |
 | Selection order                                    | `selectTurningPoints` now keeps the model's first 3, then sorts by year; sorting first dropped the most recent, often best-known events                                                                      |
 
 ### Iteration 3: three independent reviews (code, performance, security) and the fixes

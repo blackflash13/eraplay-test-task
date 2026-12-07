@@ -114,7 +114,7 @@ Raw log for the README "How AI was used" section. Times are relative to the 4-ho
 - 20:48: re-review of the fix diff started in the background, off the timer (the human asked not to count it).
 - Re-review done: 2 high, 1 medium, 4 low (VERIFICATION.md §5, "Re-review"). Fixes pending, at the start of the next session.
 - 06.12, off the timer: Neon set up (us-east-1, matching Vercel iad1). Migration applied and `db:smoke` 6/6 on Neon. Vercel env set; prod `/api/health` 200: db ok **610 ms** (first request, includes Neon resume and connect), both LLM chains configured, no missing keys.
-- 06.12, off the timer: external review of a9f2eb6 → 4 items fixed (per-link Groq timeout 10 s, tolerant points/options limits, year ≤ current year, stale doc numbers); 2 deferred (cache only Gemini facts → iteration 5; jsonb `$type` → start of iteration 3). 54 tests.
+- 06.12, off the timer: external review of 45a03e9 → 4 items fixed (per-link Groq timeout 10 s, tolerant points/options limits, year ≤ current year, stale doc numbers); 2 deferred (cache only Gemini facts → iteration 5; jsonb `$type` → start of iteration 3). 54 tests.
 
 ## Iteration 3 – game API (timer resumed 19:47; ~0:55 used before)
 
@@ -136,7 +136,7 @@ Raw log for the README "How AI was used" section. Times are relative to the 4-ho
   All recorded in PLAN §15.
 - Prod smoke 15/15 after the Neon migration and deploy. Iteration 3 closed at about 1:15 on the timer.
 - CI after the iteration 3 push: 10 files, **74/74** tests, including the 9 Postgres integration tests running against the CI Postgres service.
-- CI was red on `7a97dfd`: biome found an unformatted `VERIFICATION.md` table. The agent edited a table cell and handed out the commit commands without running `pnpm lint:fix` / `pnpm check` first. The later commits were already formatted (CI 74/74). New rule: run `pnpm check` immediately before giving commit commands, including after doc-only edits.
+- CI was red on `e019ad7`: biome found an unformatted `VERIFICATION.md` table. The agent edited a table cell and handed out the commit commands without running `pnpm lint:fix` / `pnpm check` first. The later commits were already formatted (CI 74/74). New rule: run `pnpm check` immediately before giving commit commands, including after doc-only edits.
 - pnpm 12 reports `ai` and `drizzle-kit` "skills awaiting approval": these packages ship agent skills. Left unapproved on purpose, because third-party Claude files from node_modules are not used.
 
 ## Iteration 4: UI (06.12, timer from 20:18)
