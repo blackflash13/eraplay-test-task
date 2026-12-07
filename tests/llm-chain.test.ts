@@ -13,9 +13,9 @@ const env = {
 } as unknown as Env;
 
 describe("buildLlmChain attempt timeouts", () => {
-  it("fails over fast on every link that has a fallback; the last Gemini link keeps the full budget", () => {
+  it("the first facts link gets 18 s, other links with a fallback fail over after 10 s, the last Gemini link keeps the full budget", () => {
     const facts = buildLlmChain(env, "facts").map((l) => l.attemptTimeoutMs);
-    expect(facts).toEqual([10_000, 10_000, 10_000]);
+    expect(facts).toEqual([18_000, 10_000, 10_000]);
     const story = buildLlmChain(env, "story").map((l) => l.attemptTimeoutMs);
     expect(story).toEqual([10_000, 10_000, undefined]);
   });

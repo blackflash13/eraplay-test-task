@@ -9,6 +9,7 @@ import type { Env } from "@/env";
 export type LlmPurpose = "facts" | "story";
 
 const FAILOVER_ATTEMPT_TIMEOUT_MS = 10_000;
+const FIRST_FACTS_ATTEMPT_TIMEOUT_MS = 18_000;
 
 export function buildLlmChain(env: Env, purpose: LlmPurpose): LlmLink[] {
   const spec = purpose === "facts" ? env.LLM_CHAIN_FACTS : env.LLM_CHAIN_STORY;
@@ -58,11 +59,14 @@ export function buildLlmChain(env: Env, purpose: LlmPurpose): LlmLink[] {
       );
     }
   }
-  return links.map((link, index) =>
-    index < links.length - 1 || link.id.startsWith("groq:")
+  return links.map((link, index) => {
+    if (purpose === "facts" && index === 0 && links.length > 1) {
+      return { ...link, attemptTimeoutMs: FIRST_FACTS_ATTEMPT_TIMEOUT_MS };
+    }
+    return index < links.length - 1 || link.id.startsWith("groq:")
       ? { ...link, attemptTimeoutMs: FAILOVER_ATTEMPT_TIMEOUT_MS }
-      : link,
-  );
+      : link;
+  });
 }
 
 export function describeLlmChain(env: Env): {

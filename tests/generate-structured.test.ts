@@ -122,6 +122,19 @@ describe("generateStructured: output, repair, fallback", () => {
     expect((error as LlmUnavailableError).retryable).toBe(false);
   });
 
+  it("stays retryable when an earlier link failed transiently and the last one filtered", async () => {
+    const error = await generateStructured(
+      [
+        link("a", rateLimited),
+        link("b", { text: "", finish: "content-filter" }),
+      ],
+      req,
+      { log: silent },
+    ).catch((e: unknown) => e);
+    expect((error as LlmUnavailableError).code).toBe("RATE_LIMITED");
+    expect((error as LlmUnavailableError).retryable).toBe(true);
+  });
+
   it("throws a retryable LlmUnavailableError when every link fails", async () => {
     const error = await generateStructured(
       [link("a", rateLimited), link("b", rateLimited)],

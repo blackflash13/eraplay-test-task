@@ -56,11 +56,65 @@ describe.skipIf(!url)("game quota (real Postgres, fake LLM)", () => {
     expect(groq.calls()).toBe(2);
   });
 
+  it("limits new sessions per client even when the leader is cached", async () => {
+    const cache = createLeaderCache(h.db, "test-version");
+    const leader = `Test Leader ${randomUUID()}`;
+    const gemini = fakeLink(
+      [{ ...facts, canonicalName: leader }],
+      undefined,
+      "google:fake",
+    );
+    const svc = createGameService({
+      repo: h.repo,
+      factsChain: [gemini],
+      storyChain: [fakeLink([scenario])],
+      leaderCache: cache,
+      limitCreate: createDailyLlmBudget(
+        createRateLimiter(h.db),
+        { global: 100, perClient: 2 },
+        { globalKey: `test-${randomUUID()}` },
+      ),
+    });
+    const owner = { ownerId: h.owner, leaderInput: leader };
+    const clientLlm = { ...llm, clientKey: "ip:test" };
+    await svc.create({ ...owner, llm: clientLlm });
+    await svc.create({ ...owner, llm: clientLlm });
+    const error = await svc
+      .create({ ...owner, llm: clientLlm })
+      .catch((e: unknown) => e);
+    expect(code(error)).toBe("CLIENT_DAILY_LIMIT");
+    expect(gemini.calls()).toBe(1);
+  });
+
+  it("only the primary Gemini facts link is cached, not a fallback answer", async () => {
+    const cache = createLeaderCache(h.db, "test-version");
+    const leader = `Test Leader ${randomUUID()}`;
+    const primary = fakeLink(
+      [new Error("primary down")],
+      undefined,
+      "google:primary",
+    );
+    const lite = fakeLink(
+      [{ ...facts, canonicalName: leader }],
+      undefined,
+      "google:lite",
+    );
+    const svc = createGameService({
+      repo: h.repo,
+      factsChain: [primary, lite],
+      storyChain: [fakeLink([scenario])],
+      leaderCache: cache,
+    });
+    await svc.create({ ownerId: h.owner, leaderInput: leader, llm });
+    await svc.create({ ownerId: h.owner, leaderInput: leader, llm });
+    expect(lite.calls()).toBe(2);
+  });
+
   it("daily LLM budget: over the limit → 429 DAILY_LIMIT before the call, and the claim is released", async () => {
     const spendLlmCall = createDailyLlmBudget(
       createRateLimiter(h.db),
-      2,
-      `test-${randomUUID()}`,
+      { global: 2, perClient: 100 },
+      { globalKey: `test-${randomUUID()}` },
     );
     const storyLink = fakeLink([scenario, accepted]);
     const svc = createGameService({
@@ -145,8 +199,8 @@ describe.skipIf(!url)("game quota (real Postgres, fake LLM)", () => {
   it("create over the daily budget → 429 DAILY_LIMIT with no facts call", async () => {
     const spendLlmCall = createDailyLlmBudget(
       createRateLimiter(h.db),
-      0,
-      `test-${randomUUID()}`,
+      { global: 0, perClient: 100 },
+      { globalKey: `test-${randomUUID()}` },
     );
     const factsLink = fakeLink([facts]);
     const svc = createGameService({

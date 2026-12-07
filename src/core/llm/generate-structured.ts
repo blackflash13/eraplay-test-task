@@ -135,6 +135,7 @@ export async function generateStructured<T>(
   let lastCode: LlmErrorCode =
     chain.length === 0 ? "NO_PROVIDER" : "BUDGET_EXHAUSTED";
   let repairUsed = false;
+  let transientCode: LlmErrorCode | undefined;
 
   const attempt = async (
     link: LlmLink,
@@ -234,6 +235,7 @@ export async function generateStructured<T>(
     if (first.ok) return done(first.data, link);
     lastCode = first.code;
     if (first.code === "CONTENT_FILTERED") continue;
+    transientCode = first.code;
 
     const remaining = deadline - performance.now();
     const repairAffordable =
@@ -257,7 +259,10 @@ export async function generateStructured<T>(
       lastCode = repaired.code;
     }
   }
-  throw new LlmUnavailableError(lastCode, attempts);
+  throw new LlmUnavailableError(
+    lastCode === "CONTENT_FILTERED" && transientCode ? transientCode : lastCode,
+    attempts,
+  );
 
   function done(data: T, link: LlmLink): StructuredResult<T> {
     return {

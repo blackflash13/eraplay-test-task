@@ -28,10 +28,11 @@ export function createSessionCreator({
   warmDb,
   leaderCache,
   spendLlmCall,
+  limitCreate,
 }: GameDeps) {
   async function researchLeader(input: CreateInput) {
     const warm = leaderCache ? undefined : warmDb?.().catch(() => undefined);
-    await spendLlmCall?.();
+    await spendLlmCall?.(input.llm.clientKey);
     const result = await generateStructured(
       factsChain,
       {
@@ -47,6 +48,10 @@ export function createSessionCreator({
     );
     await warm;
     return result;
+  }
+
+  function isCacheableLink(link: string) {
+    return link === factsChain[0]?.id && link.startsWith("google:");
   }
 
   async function lookupCache(cacheKey: string) {
@@ -85,13 +90,14 @@ export function createSessionCreator({
       lookupCache(cacheKey),
     ]);
     if (existing) return toPublicSession(existing.session, existing.rounds);
+    await limitCreate?.(input.llm.clientKey);
     const facts = cached
       ? { data: cached, link: "cache" }
       : await researchLeader(input);
     const selection = selectTurningPoints(facts.data);
     if (selection.kind === "refused") throw refusal(selection);
     const cacheWrite =
-      !cached && facts.link.startsWith("google:")
+      !cached && isCacheableLink(facts.link)
         ? cacheQuietly(cacheKey, facts.data, facts.link)
         : undefined;
     const [session] = await Promise.all([
