@@ -8,7 +8,7 @@ Play a business leader at a real turning point of their career.
 2. In each scene, type your decision in your own words and the AI writes what follows.
 3. After 3 rounds you get an ending and **what really happened**.
 
-Stories are saved and resume on reload or via `/s/<id>`.
+Stories are saved and resume on reload or via `/s/<id>`. One unedited game: [docs/sample-story.md](docs/sample-story.md).
 
 **Time:** about 4:20 over three sessions (04, 06 and 07.12):
 
@@ -68,7 +68,7 @@ Claude Code was the engineer; I was product owner and reviewer. Full log: [NOTES
 - **Rules:** [CLAUDE.md](CLAUDE.md) forbids agent commits, installs and automation, and requires checking every model id and limit in official docs.
 - **Iterations:** scope → `pnpm check` → **code, performance and security review agents in parallel** → fixes → manual check → human commit.
 - **Review caught:**
-  - a lock hole in the plan;
+  - a lock hole in the planned design;
   - a paid retry loop;
   - cache poisoning via the model's canonical name;
   - out-of-order polling;
@@ -76,9 +76,10 @@ Claude Code was the engineer; I was product owner and reviewer. Full log: [NOTES
 - **Where the agent was wrong:**
   - it installed a global tool without approval;
   - it gave commit commands before running the formatter;
-  - it ran the local server against the production database for a day.
 
   Each became a rule or a logged fix.
+
+- **Incident:** for about a day the local `.env.local` pointed at the production database, so local checks ran on prod data. The agent found it during a review; the URL was switched back, generated cache rows were removed, and the scripts that write to prod now need an explicit `TARGET_DATABASE_URL`.
 
 ## How results were verified
 
@@ -92,6 +93,7 @@ Evidence for every check is in [VERIFICATION.md](VERIFICATION.md).
 ## Limitations
 
 - Facts for uncached names come from an LLM: constrained and measured, but not guaranteed.
+- Scenes are game fiction: numbers and minor characters are invented, and a scene can stretch the period (see the sample story).
 - Groq's free 8K tokens per minute is the real ceiling. A retry after 429/503 is safe but counts as a step.
 - The per-IP limit relies on Vercel's headers, and an office behind one NAT shares it.
 
