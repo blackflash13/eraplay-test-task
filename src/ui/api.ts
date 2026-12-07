@@ -109,7 +109,9 @@ export function newRequestId(): string {
 }
 
 export function describeFailure(failure: ApiFailure): string {
-  if (failure.code === "DAILY_LIMIT") return failure.message;
+  if (failure.code === "DAILY_LIMIT" || failure.code === "CLIENT_DAILY_LIMIT") {
+    return failure.message;
+  }
   if (failure.status === 429) {
     return `Too many requests. Try again in ${failure.retryAfterSeconds ?? 60} s.`;
   }

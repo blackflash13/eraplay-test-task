@@ -23,15 +23,53 @@ describe("daily LLM budget", () => {
     const limiter = { consume: async () => ++count };
     const spend = createDailyLlmBudget(
       limiter,
-      2,
-      "k",
-      () => new Date("2026-12-07T12:00:00Z"),
+      { global: 2, perClient: 100 },
+      { globalKey: "k", now: () => new Date("2026-12-07T12:00:00Z") },
     );
     await spend();
     await spend();
     const error = await spend().catch((e: unknown) => e);
     expect((error as ApiError).code).toBe("DAILY_LIMIT");
     expect((error as ApiError).details.retryAfterSeconds).toBe(43_200);
+  });
+
+  it("a client over its own limit is refused before the global counter moves", async () => {
+    const counts = new Map<string, number>();
+    const limiter = {
+      consume: async (key: string) => {
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+        return counts.get(key) ?? 0;
+      },
+    };
+    const spend = createDailyLlmBudget(
+      limiter,
+      { global: 100, perClient: 1 },
+      { globalKey: "g" },
+    );
+    await spend("ip:a");
+    const error = await spend("ip:a").catch((e: unknown) => e);
+    expect((error as ApiError).code).toBe("CLIENT_DAILY_LIMIT");
+    expect(counts.get("g")).toBe(1);
+    await spend("ip:b");
+    expect(counts.get("g")).toBe(2);
+  });
+
+  it("prunes windows older than two days on the first step of a day", async () => {
+    const pruned: Date[] = [];
+    let count = 0;
+    const spend = createDailyLlmBudget(
+      {
+        consume: async () => ++count,
+        prune: async (before: Date) => {
+          pruned.push(before);
+        },
+      },
+      { global: 10, perClient: 10 },
+      { now: () => new Date("2026-12-07T12:00:00Z") },
+    );
+    await spend();
+    await spend();
+    expect(pruned).toEqual([new Date("2026-12-05T00:00:00Z")]);
   });
 
   it("sends Retry-After on the error response", () => {

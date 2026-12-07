@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getEnv } from "@/env";
 import { getGameService } from "@/server/game";
 import {
   ApiError,
@@ -7,6 +8,7 @@ import {
   readJson,
   toErrorResponse,
 } from "@/server/http/api";
+import { clientKey } from "@/server/http/client-key";
 import { readOwner } from "@/server/http/owner";
 import { requestBudget } from "@/server/llm-providers/budget";
 
@@ -31,7 +33,10 @@ export async function POST(
       id,
       ownerId,
       ...body,
-      llm: { budget: () => requestBudget(started) },
+      llm: {
+        budget: () => requestBudget(started),
+        clientKey: clientKey(request, getEnv().IP_HASH_SECRET),
+      },
     });
     return json({ session });
   } catch (error) {

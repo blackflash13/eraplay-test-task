@@ -8,10 +8,12 @@ export type GameDeps = {
   storyChain: LlmLink[];
   warmDb?: () => Promise<unknown>;
   leaderCache?: LeaderCache;
-  spendLlmCall?: () => Promise<void>;
+  spendLlmCall?: (clientKey?: string) => Promise<void>;
+  limitCreate?: (clientKey?: string) => Promise<void>;
 };
 
 export type LlmCallOptions = {
   budget: () => Budget;
   abortSignal?: AbortSignal;
+  clientKey?: string;
 };
