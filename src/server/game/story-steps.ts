@@ -86,7 +86,7 @@ export function createStorySteps(
           "Unknown turning point.",
         );
       }
-      await spendLlmCall?.();
+      await spendLlmCall?.(input.llm.clientKey);
       const scenario = await generateStructured(
         storyChain,
         {
@@ -131,7 +131,7 @@ export function createStorySteps(
       maxOutputTokens: 2_500,
       abortSignal: llm.abortSignal,
     };
-    await spendLlmCall?.();
+    await spendLlmCall?.(llm.clientKey);
     if (final) {
       const { data } = await generateStructured(
         storyChain,
@@ -163,8 +163,8 @@ export function createStorySteps(
 
   async function decide(input: DecideInput): Promise<PublicSession> {
     const { id, ownerId, requestId, expectedRound } = input;
-    const decision = sanitizeDecision(input.decision);
-    if (decision.length < MIN_DECISION_LENGTH) {
+    const decision = input.decision.trim();
+    if (sanitizeDecision(decision).length < MIN_DECISION_LENGTH) {
       throw new ApiError(400, "INVALID_INPUT", "Describe your decision.");
     }
 

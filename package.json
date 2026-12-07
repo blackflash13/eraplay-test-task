@@ -21,7 +21,9 @@
     "db:smoke": "node --env-file-if-exists=.env.local --import tsx scripts/db-smoke.ts",
     "smoke": "node --import tsx scripts/smoke.ts",
     "test:db": "TEST_DATABASE_URL=postgres://app:app@127.0.0.1:5434/turning_points vitest run tests/game-",
-    "warm": "node --import tsx scripts/warm-cache.ts"
+    "warm": "node --import tsx scripts/warm-cache.ts",
+    "curate": "node --env-file-if-exists=.env.target --import tsx scripts/curate-examples.ts",
+    "reviewed-cache": "node --env-file-if-exists=.env.local --env-file-if-exists=.env.target --import tsx scripts/reviewed-cache.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.130",
