@@ -1,3 +1,5 @@
+> The blocks below are generated and kept up to date by `next dev` (Next.js agent rules). The project's own rules are in [CLAUDE.md](CLAUDE.md).
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

@@ -152,3 +152,23 @@ Raw log for the README "How AI was used" section. Times are relative to the 4-ho
 - Reviews: the security and code reviewers both caught **cache poisoning** through the model's canonical name. Fixed by caching under the typed key only. Also fixed an invalid-row miss loop, silent cache errors, and sequential I/O on create.
 - At the user's request, split every file over 300 lines into modules. The split exposed a cleanup race between parallel DB test files.
 - Timer paused at 21:01 on 06.12 (total about 2:09 of 4:00). Iteration 5 is handed over: checklist and commits given; the user commits.
+
+## Iteration 6: final (timer resumed 07.12 15:10, ~2:09 used)
+
+- 18 s attempt timeout on the first facts link, after an external review saw a 15.3 s success that the old 10 s cap would cut.
+- Per-client daily limit (hashed IP, 30 steps, later raised to 100), checked before the global cap. The human made it required scope after an external review.
+- The agent found that the local dev server had pointed at the **prod** database since 06.12 ~20:08. Browser checks and the "local" cache review had been running on prod. The human switched `.env.local` back and approved deleting the generated rows from the prod cache.
+- The 4 example leaders are hand-curated (`pnpm curate`). 10 popular names were generated with `pnpm reviewed-cache generate`, reviewed by the agent for years and facts, and written to prod. Musk was evicted for a wrong date.
+- Fact eval: 3.6 Flash vs Flash-Lite. Lite was less reliable, so only the primary facts link is cached now.
+- Story quality pass with full games. Prompt fixes:
+  - the player is the leader;
+  - real people only in roles they held;
+  - no invented deals or terms;
+  - time only moves forward.
+
+  The prompt now also passes the current scene's setting. After the fix, the replay timeline ran March 2019 → September 2019 → January 2020.
+- Groq 429 and Gemini 503 hit at the same time under burst testing. The real quotas were read from the official docs (Groq 8K TPM is the bottleneck).
+- README written in full.
+- Three reviews (code, performance, security) in parallel: no critical or high findings. Fixed: IPv6 /64 keying, HMAC IP hash, rate_limits pruning, doc and script inconsistencies. Rejected: caching fallback answers (accuracy first). Details in VERIFICATION.md.
+- Timer paused at 15:40 on 07.12. The user subtracted 20 minutes of idle time, so iteration 6 counts as ~0:10 and the timer total is about 2:20 of 4:00.
+- 07.12, after the external pre-submission review (timer paused): limit on session creates, retryable code kept when the last link filters content, raw decision text stored, `waitUntil` for pruning, README cut to ~80 lines with time, product thinking and the reason for the protection, measurements moved to VERIFICATION.md.

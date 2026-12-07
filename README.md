@@ -1,29 +1,94 @@
 # Turning Points
 
-Step into the shoes of a famous business leader and make the decisions that shaped their career. Built for the Eraplay engineering challenge (4-hour timebox).
+[![CI](https://github.com/blackflash13/eraplay-test-task/actions/workflows/ci.yml/badge.svg)](https://github.com/blackflash13/eraplay-test-task/actions/workflows/ci.yml) **Live demo:** https://eraplay-test-task.vercel.app
 
-> Work in progress. The full README (technical decisions, AI usage, verification) comes in the final iteration.
+Play a business leader at a real turning point of their career.
 
-## Product decisions
+1. Pick an example or type a name to get 3 real turning points, then choose one.
+2. In each scene, type your decision in your own words and the AI writes what follows.
+3. After 3 rounds you get an ending and **what really happened**.
 
-- **Only business leaders.** The brief asks for "any well-known business leader" and a "business scenario". The turning-points step classifies the name first:
-  - a business leader gets 3 documented turning points;
-  - a person who is not primarily a business leader (for example a head of state) gets a refusal (`NOT_BUSINESS_LEADER`);
-  - an unknown name gets `UNKNOWN_LEADER`;
-  - an ambiguous name gets "Did you mean" candidates.
+Stories are saved and resume on reload or via `/s/<id>`.
 
-  A refusal costs one LLM call and creates no session. Borderline cases (for example a politician with a business past) are left to the model: business must be the main part of the person's career.
+**Time:** about 3.5 hours of development within the 4-hour timebox, review-and-fix rounds included.
 
-- **Known limitation:** if loading "Your stories" fails, the list is hidden rather than shown as an error. Starting a new story still works, and an open story still resumes through its `/s/<id>` link.
+## Product thinking
+
+- **Core loop:** pick a leader, then a turning point. Then, three times, read the scene, decide in your own words and see the consequence. Finally, compare your path with history.
+- **Metrics I would watch:**
+  - start → finish rate;
+  - rounds per session;
+  - share of players who start another leader.
+- **Next product steps:**
+  - a shareable ending card;
+  - a character (board member, rival) who remembers your earlier decisions;
+  - tension that builds across rounds through the metrics.
+- **Cut on purpose:**
+  - accounts;
+  - streaming text;
+  - images and voice;
+  - historical figures beyond business;
+  - more than one language.
+
+  The 4 hours went into a demo that does not break: real facts, resumable sessions, no double charges.
+
+## Technical decisions
+
+- **One Next.js 16.5 app on Vercel**, with route handlers as a plain HTTP API.
+  - `src/core` (schemas, state machine, prompts, LLM client) has no Next or DB imports.
+  - `src/server` holds the Postgres and AI-provider adapters, so a Fastify or DynamoDB port only swaps the adapters.
+- **Safe steps.** Each step claims the session with one conditional `UPDATE`. Each request carries a `requestId`, so double clicks, retries and two tabs never create a duplicate round or a second LLM call.
+- **LLM output is never trusted.** Structured output → Zod → one repair → next provider → "Try again".
+- **Models chosen by measurement.**
+  - Facts: Gemini 3.6 Flash first, because Groq got years wrong.
+  - Story: Groq first, because it answers in ~1.5 s.
+  - "What really happened" comes from the stored facts, not from the story model.
+- **Leader cache.** Turning points are cached per typed name, and only from the primary facts model. The 4 examples are hand-curated; 10 popular names were fact-checked before caching.
+- **Why so much protection for a demo:** the link is public and runs on free-tier keys, so one script could burn the daily quota or fill the free database.
+  - **LLM steps:** 100 per IP per day, 400 overall.
+  - **New sessions:** 50 per IP per day, 2,000 overall.
+  - **Provider failover:** after 18 s or 10 s.
+  - **IP storage:** hashed only.
+
+## How AI was used
+
+Claude Code was the engineer; I was product owner and reviewer. Full log: [NOTES.md](NOTES.md).
+
+- **Rules:** [CLAUDE.md](CLAUDE.md) forbids agent commits, installs and automation, and requires checking every model id and limit in official docs.
+- **Iterations:** scope → `pnpm check` → **code, performance and security review agents in parallel** → fixes → manual check → human commit.
+- **Review caught:**
+  - a lock hole in the plan;
+  - a paid retry loop;
+  - cache poisoning via the model's canonical name;
+  - out-of-order polling;
+  - session creation that bypassed limits.
+- **Where the agent was wrong:**
+  - it installed a global tool without approval;
+  - it gave commit commands before running the formatter;
+  - it ran the local server against the production database for a day.
+
+  Each became a rule or a logged fix.
+
+## How results were verified
+
+Evidence for every check is in [VERIFICATION.md](VERIFICATION.md).
+
+- **Tests:** 81 unit tests with faked LLMs and 17 integration tests on real Postgres, all in GitHub Actions.
+- **Smoke:** a full game through the API with real models, locally and on prod.
+- **Fact eval:** Gemini 3.6 Flash gave correct years for 6 leaders and refused a fake name. Flash-Lite returned 503s and doubtful dates, so it is never cached. Cached names were reviewed, and Musk was rejected for a wrong date.
+- **Story quality:** full games were read as a player. Fixed anachronisms, the leader appearing as a separate character, invented deal terms and time going backwards.
+
+## Limitations
+
+- Facts for uncached names come from an LLM: constrained and measured, but not guaranteed.
+- Groq's free 8K tokens per minute is the real ceiling. A retry after 429/503 is safe but counts as a step.
+- The per-IP limit relies on Vercel's headers, and an office behind one NAT shares it.
 
 ## Local development
 
-Requires Node 26 (`.node-version`), pnpm 12 and Docker.
-
 ```bash
-pnpm install
-cp .env.example .env.local
+pnpm install && cp .env.example .env.local
 docker compose up -d --wait   # Postgres 19 on 127.0.0.1:5434
-pnpm dev                      # http://localhost:3000, health: /api/health
-pnpm check                    # biome + tsc + vitest
+pnpm db:migrate && pnpm dev   # http://localhost:3000
+pnpm check && pnpm test:db    # unit + integration tests
 ```
